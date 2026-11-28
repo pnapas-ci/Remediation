@@ -206,11 +206,38 @@ const LVL_M=[['DEB','Débutant'],['C1','1 Chiffre'],['C2','2 Chiffres'],['SOU','
 let DL=null;const OFFLINE=true;
 async function saveFile(name,data){
   if(DL){try{await DL.save({filename:name,data});toast('Fichier enregistré')}catch(err){if(err&&err.code==='declined')return;toast('Téléchargement indisponible ici')}return}
-  try{const mime=name.endsWith('.json')?'application/json':name.endsWith('.csv')?'text/csv':'text/html';const url=URL.createObjectURL(new Blob([data],{type:mime+';charset=utf-8'}));
+  try{const mime=name.endsWith('.json')?'application/json':name.endsWith('.csv')?'text/csv':name.endsWith('.doc')?'application/msword':'text/html';const url=URL.createObjectURL(new Blob([data],{type:mime+';charset=utf-8'}));
     const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},1500);toast('Fichier enregistré dans vos téléchargements')}catch(e){toast('Téléchargement impossible')}
 }
-function printHTML(html){const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);
-  const d=f.contentWindow.document;d.open();d.write(html);d.close();setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('Impression impossible ici')}setTimeout(()=>f.remove(),2000)},300)}
+/* ===== Téléchargement des documents : Word (.doc) ou PDF ===== */
+const IS_MOB=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function printHTML(html){
+  if(IS_MOB){const w=window.open('','_blank');if(w){w.document.open();w.document.write(html.replace('</body>','<script>setTimeout(function(){window.print()},500)<\/script></body>'));w.document.close();return}}
+  const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);
+  const d=f.contentWindow.document;d.open();d.write(html);d.close();
+  setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('Impression impossible ici')}setTimeout(()=>f.remove(),60000)},400)}
+function toWord(html){const port=/size:\s*A4\s+portrait/.test(html);
+  const pg=port?'size:595.3pt 841.9pt;mso-page-orientation:portrait;margin:42pt 36pt 42pt 36pt':'size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:36pt 36pt 36pt 36pt';
+  let h=html.replace(/<html[^>]*>/i,'<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">')
+    .replace(/<head>/i,'<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->')
+    .replace(/<\/style>/i,`@page WordSection1{${pg}} div.WordSection1{page:WordSection1} table{border-collapse:collapse;width:100%} .wmk{position:static;transform:none;font-size:20pt;text-align:center;color:#c00} .sgl{position:static;text-align:right}</style>`)
+    .replace(/<body([^>]*)>/i,'<body$1><div class="WordSection1">').replace(/<\/body>/i,'</div></body>')
+    .replace(/<table(?![^>]*\bwidth=)/gi,'<table width="100%"');
+  return '﻿'+h}
+function dlChoice(base,html,label){if(typeof trialExpired==='function'&&trialExpired()){toast(lockMsg());return}
+  const old=document.getElementById('dlModal');if(old)old.remove();const m=document.createElement('div');m.id='dlModal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;display:flex;align-items:center;justify-content:center;padding:14px';
+  const pdfOk=OFFLINE;
+  m.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:470px;width:100%;padding:18px 20px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;line-height:1.45;color:#1d2a24">
+   <h3 style="margin:0 0 6px;font-size:18px">⬇ Télécharger ${esc(label||'le document')}</h3><p style="margin:0 0 12px;color:#555">Choisissez le format du fichier :</p>
+   <button data-dlf="doc" style="display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 8px;border:1px solid #2b5d9b;border-radius:10px;background:#eef4fb;cursor:pointer;font:inherit"><b>📝 Word (.doc)</b><br><small>Modifiable dans Word, WPS Office ou LibreOffice (ordinateur ou téléphone).</small></button>
+   ${pdfOk?`<button data-dlf="pdf" style="display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 8px;border:1px solid #b00;border-radius:10px;background:#fff3f3;cursor:pointer;font:inherit"><b>📄 PDF</b><br><small>La fenêtre d’impression s’ouvre : choisissez l’imprimante <b>« Enregistrer au format PDF »</b> (ou « Microsoft Print to PDF »), puis <b>Enregistrer</b>.</small></button>`:''}
+   <button data-dlf="x" style="display:block;width:100%;padding:9px;border:1px solid #ccc;border-radius:10px;background:#fff;cursor:pointer;font:inherit">Annuler</button></div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',ev=>{const b=ev.target.closest('[data-dlf]');if(!b&&ev.target!==m)return;m.remove();if(!b)return;
+    if(b.dataset.dlf==='doc')saveFile(base+'.doc',toWord(html));
+    if(b.dataset.dlf==='pdf'){printHTML(html);toast('Choisissez « Enregistrer au format PDF » dans la fenêtre d’impression')}})}
+
 const wrapPrint=(b,portrait)=>printWrap(b,portrait,'Fiche');
 async function copyHTML(html){const tmp=document.createElement('div');tmp.innerHTML=html;const text=tmp.innerText;
   try{if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})])}else{await navigator.clipboard.writeText(text)}toast('Copié : collez dans Word (Ctrl+V)')}
@@ -640,7 +667,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
     b.dataset.arm='1';b.textContent='Confirmer ?';setTimeout(()=>{if(b.isConnected){b.textContent='Retirer';delete b.dataset.arm}},3000);return}
   if(b.id==='btnFill'){FILLED=true;renderDoc();toast('Fiche de suivi remplie');return}
   if(b.id==='btnCopy'){copyHTML(ficheHTML());return}
-  if(b.id==='btnDl'){saveFile('Fiche_suivi_ecole_'+(D.ecole||'ecole').replace(/[^\wÀ-ÿ-]+/g,'_')+'.html',wrapPrint(ficheHTML()));return}
+  if(b.id==='btnDl'){dlChoice('Fiche_suivi_ecole_'+(D.ecole||'ecole').replace(/[^\wÀ-ÿ-]+/g,'_'),wrapPrint(ficheHTML()),'la fiche de suivi de l’école');return}
   if(b.id==='btnPrint'){printHTML(wrapPrint(ficheHTML()));return}
   if(b.id==='btnSendFile'){saveFile('SUIVI_ECOLE_'+(D.ecole||'ecole').replace(/[^\wÀ-ÿ-]+/g,'_')+'.json',JSON.stringify(ecolePayload()));return}
   if(b.id==='btnSendCode'){encodeShare(ecolePayload()).then(async c=>{const t=document.getElementById('sendTxt');t.value=c;try{await navigator.clipboard.writeText(c);toast('Code copié : collez-le dans un message au conseiller')}catch(x){t.focus();t.select();toast('Sélectionnez le code puis copiez-le')}});return}

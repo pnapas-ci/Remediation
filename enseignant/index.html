@@ -1702,7 +1702,7 @@ function renderPlan(){
    ===================================================================== */
 function renderAll(){
   homSync();
-  enforceW1('math');enforceW1('lect');if(idLocked())IDK.forEach(k=>{if(LIC.cls[k])S[k]=LIC.cls[k]});renderTrial();renderIdent();renderClasses();
+  enforceW1('math');enforceW1('lect');if(idLocked())IDK.forEach(k=>{if(LIC.cls[k]&&!(k==='classe'&&LIC.cls.typeClasse==='hom'))S[k]=LIC.cls[k]});renderTrial();renderIdent();renderClasses();
   S.effClasse=String(effTestes());document.querySelectorAll('[data-k]').forEach(el=>{el.value=S[el.dataset.k]??''});
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===cur()));
   document.querySelectorAll('.dn').forEach(x=>x.textContent=DISC[cur()].name);
@@ -1802,8 +1802,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.doc){DOCSEL=b.dataset.doc;DOCGEN=null;renderDocs();return}
   if(b.id==='btnDocGen'){DOCGEN=DOCSEL;renderDocs();toast('Document rempli');return}
   if(b.id==='btnDocCopy'){copyHTML(docHTML(DOCGEN));return}
-  if(b.id==='btnDocDl'){saveDoc(DOCGEN+'-semaine-'+weekNo(),[docHTML(DOCGEN)]);return}
-  if(b.id==='btnDocAll'){saveDoc('documents-remediation-semaine-'+weekNo(),DOCS.map(d=>docHTML(d.id)));return}
+  if(b.id==='btnDocDl'){saveDoc(DOCGEN+'-semaine-'+weekNo(),[docHTML(DOCGEN)],'« '+((DOCS.find(d=>d.id===DOCGEN)||{}).n||'document')+' »');return}
+  if(b.id==='btnDocAll'){saveDoc('documents-remediation-semaine-'+weekNo(),DOCS.map(d=>docHTML(d.id)),'tous les documents');return}
   if(b.dataset.reroll){const [d,k]=b.dataset.reroll.split('.');const o=S[dk].days[d].ov[k]=S[dk].days[d].ov[k]||blankOv();o.seed=(o.seed||0)+1;renderAll();return}
   if(b.dataset.step){const [g,k]=b.dataset.step.split('.');S[dk].step[g]=parseInt(k);renderAll();return}
   if(b.dataset.mode){const p=b.dataset.mode.split('.');const d=p[0],g=p[1],aut=p[2]==='aut';
@@ -1900,19 +1900,43 @@ const OFFLINE=true;
 const canSave=()=>!!DL||OFFLINE;
 async function saveFile(name,data){
   if(DL){try{await DL.save({filename:name,data});toast('Fichier enregistré')}catch(err){if(err&&err.code==='declined')return;toast('Téléchargement indisponible ici')}return}
-  try{const mime=name.endsWith('.json')?'application/json':'text/html';const url=URL.createObjectURL(new Blob([data],{type:mime+';charset=utf-8'}));
+  try{const mime=name.endsWith('.json')?'application/json':name.endsWith('.doc')?'application/msword':'text/html';const url=URL.createObjectURL(new Blob([data],{type:mime+';charset=utf-8'}));
     const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},1500);toast('Fichier enregistré dans vos téléchargements')}
   catch(e){toast('Téléchargement impossible')}
 }
+/* ===== Téléchargement des documents : Word (.doc) ou PDF ===== */
+const IS_MOB=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function printHTML(html){
+  if(IS_MOB){const w=window.open('','_blank');if(w){w.document.open();w.document.write(html.replace('</body>','<script>setTimeout(function(){window.print()},500)<\/script></body>'));w.document.close();return}}
   const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);
   const d=f.contentWindow.document;d.open();d.write(html);d.close();
-  setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('Impression impossible ici')}setTimeout(()=>f.remove(),2000)},300);
-}
+  setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('Impression impossible ici')}setTimeout(()=>f.remove(),60000)},400)}
+function toWord(html){const port=/size:\s*A4\s+portrait/.test(html);
+  const pg=port?'size:595.3pt 841.9pt;mso-page-orientation:portrait;margin:42pt 36pt 42pt 36pt':'size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:36pt 36pt 36pt 36pt';
+  let h=html.replace(/<html[^>]*>/i,'<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">')
+    .replace(/<head>/i,'<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->')
+    .replace(/<\/style>/i,`@page WordSection1{${pg}} div.WordSection1{page:WordSection1} table{border-collapse:collapse;width:100%} .wmk{position:static;transform:none;font-size:20pt;text-align:center;color:#c00} .sgl{position:static;text-align:right}</style>`)
+    .replace(/<body([^>]*)>/i,'<body$1><div class="WordSection1">').replace(/<\/body>/i,'</div></body>')
+    .replace(/<table(?![^>]*\bwidth=)/gi,'<table width="100%"');
+  return '﻿'+h}
+function dlChoice(base,html,label){if(typeof trialExpired==='function'&&trialExpired()){toast(lockMsg());return}
+  const old=document.getElementById('dlModal');if(old)old.remove();const m=document.createElement('div');m.id='dlModal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;display:flex;align-items:center;justify-content:center;padding:14px';
+  const pdfOk=OFFLINE;
+  m.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:470px;width:100%;padding:18px 20px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;line-height:1.45;color:#1d2a24">
+   <h3 style="margin:0 0 6px;font-size:18px">⬇ Télécharger ${esc(label||'le document')}</h3><p style="margin:0 0 12px;color:#555">Choisissez le format du fichier :</p>
+   <button data-dlf="doc" style="display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 8px;border:1px solid #2b5d9b;border-radius:10px;background:#eef4fb;cursor:pointer;font:inherit"><b>📝 Word (.doc)</b><br><small>Modifiable dans Word, WPS Office ou LibreOffice (ordinateur ou téléphone).</small></button>
+   ${pdfOk?`<button data-dlf="pdf" style="display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 8px;border:1px solid #b00;border-radius:10px;background:#fff3f3;cursor:pointer;font:inherit"><b>📄 PDF</b><br><small>La fenêtre d’impression s’ouvre : choisissez l’imprimante <b>« Enregistrer au format PDF »</b> (ou « Microsoft Print to PDF »), puis <b>Enregistrer</b>.</small></button>`:''}
+   <button data-dlf="x" style="display:block;width:100%;padding:9px;border:1px solid #ccc;border-radius:10px;background:#fff;cursor:pointer;font:inherit">Annuler</button></div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',ev=>{const b=ev.target.closest('[data-dlf]');if(!b&&ev.target!==m)return;m.remove();if(!b)return;
+    if(b.dataset.dlf==='doc')saveFile(base+'.doc',toWord(html));
+    if(b.dataset.dlf==='pdf'){printHTML(html);toast('Choisissez « Enregistrer au format PDF » dans la fenêtre d’impression')}})}
+
 const wrapPrint=b=>printWrap(b,false,'Document');
 async function downloadPlan(list){
   const name=`plan-session-${list.length>1?'maths-lecture':(list[0]==='math'?'maths':'lecture')}-semaine-${weekNo()}.html`;
-  saveFile(name,fullDoc(list));
+  dlChoice(name.replace(/\.html$/,''),fullDoc(list),list.length>1?'les deux plans de session':'le plan de session');
 }
 
 
@@ -2412,8 +2436,8 @@ async function copyHTML(html){
   try{if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})])}else{await navigator.clipboard.writeText(text)}toast('Copié : collez dans Word (Ctrl+V)')}
   catch(e){try{await navigator.clipboard.writeText(text);toast('Copié (texte simple)')}catch(e2){toast('Copie refusée par le navigateur')}}
 }
-async function saveDoc(name,bodies){
-  saveFile(name+'.html',wrapPrint(bodies.join('<div style="page-break-before:always"></div>')));
+async function saveDoc(name,bodies,label){
+  dlChoice(name,wrapPrint(bodies.join('<div style="page-break-before:always"></div>')),label);
 }
 
 const DRENA_IEPP={"ABENGOUROU":["ABENGOUROU CENTRE","ABENGOUROU INDENIE","AGNIBILEKROU 1","AGNIBILEKROU 2","AMELEKIA","ANIASSUE","BETTIE","NIABLE","TANGUELAN","YAKASSE-FEYASSE","ZARANOU"],"ABIDJAN 1":["ADJAME 220 LGTS","COCODY BLOCKHAUS","COCODY AKOUEDO","ADJAME MUNICIPALITE","COCODY II PLATEAUX","COCODY ATTOBAN","PLATEAU","BINGERVILLE"],"ABIDJAN 2":["TREICHVILLE","MARCORY","BIETRY","KOUMASSI REMBLAIS","KOUMASSI SICOGI","KOUMASSI PRODOMO","VRIDI","PORT-BOUET"],"ABIDJAN 3":["ATTECOUBE","SONGON","YOPOUGON ANANERAIE","YOPOUGON ANDOKOI","YOPOUGON CENTRE","YOPOUGON GESCO","YOPOUGON KOUTE","YOPOUGON MAROC","YOPOUGON NIANGON","YOPOUGON SELMER","YOPOUGON SIDECI","YOPOUGON SIPOREX","YOPOUGON TOITS ROUGES"],"ABIDJAN 4":["ABOBO AGBEKOI","ABOBO AGNISSANKOI","ANONKOUA KOUTE","ANYAMA 1","ANYAMA 2","ABOBO AVOCATIER","ABOBO BANCO","ABOBO HOUANTOUE","ABOBO PLATEAU DOKUI"],"ABOISSO":["ABOISSO","ADIAKE","AYAME","MAFERE","MAFERE 2","TIAPOUM"],"ADZOPE":["ADZOPÉ 1","ADZOPÉ 2","YAKASSÉ","AGOU","AKOUPÉ","ALEPE","ABOISSO-COMOE"],"AGBOVILE":["AGBOVILLE 1","AGBOVILLE 2","AGBOVILLE 3","AZAGUIE","GRAND MORIE","RUBINO"],"BONDOUKOU":["ASSUEFRY","BONDOUKOU 2","KOUN FAO","SANDEGUE","SOROBANGO","LAOUDI-BA","TABAGNE","GOUMERE","TAOUDI","TANDA","YEZIMALA","KOUASSI-DATEKRO","TRANSUA","BONDOUKOU 1","BONDO","TANKESSE","TIEDIO"],"BONGOUANOU":["IEPP ANDE","IEPP ARRAH","IEPP BONGOUANOU","IEPP M'BATTO","IEPP TIEMELEKRO","IEPP KREGBE"],"BOUAFLE":["BONON","BOUAFLE CENTRE","BOUAFLE NORD","BOUAFLE SUD","GOHITAFLA","KANZRA","MAMINIGUI","PAKOUABO","ZAGUIETA","ZUENOULA"],"BOUAKE 1":["BOUAKE BELLEVILLE","BODOKRO","BOTRO","DIABO","BOUAKE GONFR","BOUAKE KOKO","MARABADIASSA","BOUAKE SOKOURA"],"BOUAKE 2":["AYAOU-SRAN","BEOUMI 1","BEOUMI 2","BOUAKE-AIR FRANCE","BOUAKE-N'GATTAKRO","BROBO","DJEBOBOUA","SAKASSOU"],"BOUNA":["IEPP BOUNA","IEPP DOROPO","IEPP TEHINI","IEPP NASSIAN"],"BOUNDIALI":["BOUNDIALI 1","BOUNDIALI 2","KOLIA","GBON","KOUTO","KASSERE","TENGRELA 1","TENGRELA 2"],"DABOU":["DABOU 1","DABOU 2","EBOUNOU","GRAND LAHOU","JACQUEVILLE","AHOUANOU"],"DALOA":["BEDIALA","DALOA-LABIA","GBOGUHE","DALOA SUD","DALOA-GBEULIVILLE","GONATE","VAVOUA 3","DANIA","VAVOUA 2","GADOUAN","DALOA TAZIBOUO","DALOA KENNEDY","VAVOUA 1","DALOA-DIOULABOUGOU","KETRO-BASSAM","SEITIFLA","ZOUKOUGBEU"],"DANANE":["TEAPLEU","ZOUAN - HOUNIEN","KOUAN - HOULE","DANEU","MAHAPLEU","BANNEU","BIN - HOUYE","DANANE"],"DAOUKRO":["BONGUERA","DAOUKRO","ETTROKRO","M'BAHIAKRO","OUELLE","PRIKRO"],"DIMBOKRO":["N'ZECREZESSOU","DIMBOKRO-NOFOU","BOCANDA","DIMBOKRO","KOUADIOBLEKRO","BENGASSOU","KOUASSI-KOUASSIKRO"],"DIVO":["DIVO PLATEAU","DIVO 3","DIVO MUNICIPALITE","GUITRY","HIRE","OGOUDOU","DIDOKO","YOCOBOUE","DAIRO_DIDIZO","LAKOTA COMMERCE","LAKOTA 2","NIAMBEZARIA","ZIKISSO"],"DUEKOUE":["BAGOHOUO","BANGOLO","DIEOUZON","DUEKOUE 1","DUEKOUE 2","FACOBLY","GBAPLEU","GUEHIEBLY","GUEZON","KAEIN","KOUIBLY","SEMIEN"],"FERKESSEDOUGOU":["FERKE SUD","FERKE NORD","KOUMBALA","KONG","OUANGOLODOUGOU","NIELLE","DIAWALA"],"GAGNOA":["APFC/IEPP","DIGNAGO","OURAGAHIO","SERIHIO","BAYOTA","GNAGBODOUGNOA","DIEGONEFLA","GAGNOA DIOULABOUGOU","GUEPAHOUO","GAGNOA LONACI","GALEBRE","OUME","GUEBEROUA"],"GRAND-BASSAM":["GRAND-BASSAM","BONOUA","BONGO"],"GUIGLO":["GUIGLO 1","GUIGLO 2","BLOLÉQUIN","TAÏ","TOULEPLEU","ZÉAGLO"],"ISSIA":["BOGUEDIA","IBOGUHE","ISSIA 1","ISSIA 2","NAHIO","NAMANE","SAIOUA 1","SAIOUA 2"],"KATIOLA":["TAFIRE","KATIOLA","BONIEREDOUGOU","SATAMA-SOKOURA","DABAKALA 1","DABAKALA 2","NIAKARA","FRONAN","TORTIYA"],"KORHOGO":["M'BENGUÉ 2","KORHOGO EST","M'BENGUE1","KAGBOLODOUGOU","DIKODOUGOU","SINEMATIALI","KORHOGO NORD","NAPIE","NIOFOIN","KARAKORO","SIRASSO","KORHOGO CENTRE","KORHOGO SUD"],"MAN":["BIANKOUMA","GBONNÉ","MAN DOYAGOUINÉ","MAN LIBREVILLE","MAN KOKO","LOGOUALÉ","SANGOUINÉ","SIPILOU"],"MANKONO":["BOUANDOUGOU","DIANRA 1","DIANRA 2","KONGASSO","KOUNAHIRI","MANKONO 1","MANKONO 2","SARHALA","TIÉNINGBOUÉ"],"MINIGNAN":["MINIGNAN","KANIASSO","TIENKO"],"ODIENNE":["ODIENNE 1","ODIENNE 2","BAKO","GBELEBAN","MADINANI","SEGUELON"],"SAN PEDRO":["DJOUROUTOU","DOBA","DOGBO","GABIADJI","GRABO","GRAND-BEREBY","SAN PEDRO BARDOT","SAN PEDRO SEWEKE","SAN PEDRO ZONE INDUSTRIELLE","TABOU"],"SASSANDRA":["IEPP SASSANDRA","IEPP FRESCO","IEPP SAGO","IEPP DAKPADOU","IEPP LOBAKUYA"],"SEGUELA":["KANI","MASSALA","MORONDO","SEGUELA","SEGUELA 2","SIFIE","WOROFLA"],"SINFRA":["SINFRA","KONONFLA","KOUETINFLA","SINFRA 2","BAZRE"],"SOUBRE":["BUYO 1","BUYO 2","GRAND-ZATTRY","GUEYO 1","GUEYO 2","LILIYO","MAYO","MEAGUI 1","MEAGUI 2","OKROUYO 1","OKROUYO 2","OUPOYO 1","OUPOYO 2","SOUBRE 1","SOUBRE 2","SOUBRE 3","APFC"],"TIASSALE":["N'DOUCI","SIKENSI","TAABO","TIASSALE 1","TIASSALE 2"],"TOUBA":["TOUBA","KORO","OUIANINOU","GUINTEGUELA"],"YAMOUSSOUKRO":["ATTIEGOUAKRO","DIDIEVI","DJEKANOU","KOKUMBO","LOMOKANKRO","RAVIART","TIEBISSOU","TOUMODI","YAMOUSSOUKRO FONDATION","YAMOUSSOUKRO MOROFE","YAMOUSSOUKRO SINZIBO"]};
