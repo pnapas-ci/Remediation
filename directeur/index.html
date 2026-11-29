@@ -220,7 +220,8 @@ function toWord(html){const port=/size:\s*A4\s+portrait/.test(html);
   const pg=port?'size:595.3pt 841.9pt;mso-page-orientation:portrait;margin:42pt 36pt 42pt 36pt':'size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:36pt 36pt 36pt 36pt';
   let h=html.replace(/<html[^>]*>/i,'<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">')
     .replace(/<head>/i,'<head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->')
-    .replace(/<\/style>/i,`@page WordSection1{${pg}} div.WordSection1{page:WordSection1} table{border-collapse:collapse;width:100%} .wmk{position:static;transform:none;font-size:20pt;text-align:center;color:#c00} .sgl{position:static;text-align:right}</style>`)
+    .replace(/<\/style>/i,`@page WordSection1{${pg}} div.WordSection1{page:WordSection1} table{border-collapse:collapse;width:100%} .wmk{position:static;transform:none;font-size:20pt;text-align:center;color:#c00} .sgl{display:block;position:static;text-align:right;font-weight:bold} .pfoot{display:block;margin-top:12pt;border-top:1px solid #999;font-size:8.5pt;font-family:Arial;color:#333}</style>`)
+    .replace(/@page\{size:A4[^{]*\{[\s\S]*?\}\}/,'@page{size:A4 '+(port?'portrait':'landscape')+';margin:12mm}').replace(/<div class="pfoot"><span>([\s\S]*?)<\/span><span>([\s\S]*?)<\/span><\/div>/,'<p class="pfoot">$1 – $2</p>')
     .replace(/<body([^>]*)>/i,'<body$1><div class="WordSection1">').replace(/<\/body>/i,'</div></body>')
     .replace(/<table(?![^>]*\bwidth=)/gi,'<table width="100%"');
   return '﻿'+h}
@@ -377,6 +378,7 @@ function mobInit(){
 
 const LICKEY='pnapas-directeur-licence-v1';
 function AUTHOR(){return {role:'Le Directeur',name:D.directeur,sig:D.sigles,lieu:D.ecole}}
+function FOOTTXT(){return [D.directeur,D.ecole,'Directeur']}
 /* =====================================================================
    VERSION D'ESSAI (3 jours), LICENCE 2026-2027 PUIS RENOUVELLEMENT À VIE, ACTIVATION, SIGLES ET SIGNATURE DES DOCUMENTS
    (LICKEY et AUTHOR() sont définis par chaque application)
@@ -496,9 +498,17 @@ function signBlock(){const A=AUTHOR();const sig=authorSig();
      <span style="font-family:'Segoe Script','Brush Script MT','Lucida Handwriting',cursive;font-size:17pt">${esc(A.name||'')}</span><br>${esc(A.name||'……………………………')}</td></tr></table>`}
 function finalizeDoc(inner){const wm=!isActivated();return `<div>${wm?TRIAL_STRIP:''}${inner}${signBlock()}${wm?TRIAL_STRIP:''}</div>`}
 function printWrap(body,portrait,title){const wm=!isActivated();const sig=authorSig();
-  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title||'Document')}</title><style>@page{size:A4 ${portrait?'portrait':'landscape'};margin:12mm}body{margin:0}tr{page-break-inside:avoid}
+  const n=new Date(),ft=[typeof FOOTTXT==='function'?FOOTTXT():[]].flat().filter(Boolean).join(' – ');
+  const hr='Document édité le '+n.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'})+' à '+n.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  const cs=t=>'"'+String(t).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/[\r\n]+/g,' ').replace(/</g,'\\3C ')+'"';
+  const mb='font:8.5pt Arial,Helvetica,sans-serif;color:#333;';
+  const foot=`<div class="pfoot"><span>${esc(ft)}</span><span>${esc(hr)}</span></div>`;
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title||'Document')}</title><style>@page{size:A4 ${portrait?'portrait':'landscape'};margin:12mm 12mm 14mm 12mm;
+   @bottom-left{content:${cs(ft)};${mb}vertical-align:top;padding-top:3mm}@bottom-right{content:${cs(hr)};${mb}vertical-align:top;padding-top:3mm}${sig?`@top-right{content:${cs(sig)};font:bold 9pt Arial,sans-serif;color:#333}`:''}}
+  body{margin:0}tr{page-break-inside:avoid}
+  .pfoot{display:none}@media screen{.pfoot{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #999;margin-top:10px;padding-top:2px;font:8.5pt Arial,Helvetica,sans-serif;color:#333}}
   .wmk{position:fixed;top:42%;left:-10%;right:-10%;text-align:center;transform:rotate(-28deg);font:bold 86px Arial,sans-serif;color:rgba(200,0,0,.13);z-index:999;pointer-events:none;white-space:nowrap}
-  .sgl{position:fixed;top:0;right:0;font:bold 9pt Arial,sans-serif;color:#333}</style></head><body>${wm?'<div class="wmk">VERSION D’ESSAI</div>':''}${sig?`<div class="sgl">${esc(sig)}</div>`:''}${body}</body></html>`}
+  .sgl{display:none}</style></head><body>${wm?'<div class="wmk">VERSION D’ESSAI</div>':''}${sig?`<div class="sgl">${esc(sig)}</div>`:''}${body}${foot}</body></html>`}
 (function(){const st=document.createElement('style');
   const svg=encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='420' height='260'><text x='50%' y='55%' text-anchor='middle' transform='rotate(-28 210 130)' font-family='Arial' font-weight='bold' font-size='38' fill='rgba(200,0,0,0.10)'>VERSION D’ESSAI</text></svg>`);
   st.textContent=`.trial{display:flex;gap:12px;align-items:flex-start;background:#e8eff8;border:2px solid #2b5d9b;color:#183a66;border-radius:10px;padding:12px 16px;margin-bottom:12px}
