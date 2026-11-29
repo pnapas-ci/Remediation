@@ -369,6 +369,7 @@ textarea.autogrow{resize:none;overflow:hidden;min-height:0;line-height:1.35;whit
     <div id="trWrap" class="trwrap"><b>Tranche de nombres de la semaine (reconnaissance des nombres) :</b> <span id="trChips"></span> <small id="trPrev"></small></div>
     <button id="btnAlt">Réappliquer l'alternance</button>
     <span style="flex:1"></span>
+    <button id="btnPrev" title="Revenir au plan de la semaine précédente (déjà généré)">← Semaine précédente</button>
     <button id="btnRepeat" title="Objectif de la semaine non atteint : on le reprend avec d’autres activités">↻ Reprendre la semaine (autres activités)</button>
     <button id="btnNext">Semaine suivante →</button>
     <button id="btnReset">Tout effacer</button>
@@ -1707,7 +1708,7 @@ function genModal(dk,o){const old=document.getElementById('genModal');if(old)old
     <p class="hint" style="margin:0 0 4px">Tranche ${o.done?'de la semaine qui se termine':'de la semaine précédente'} : <b>${o.curTr}</b>. ${last?'C’est la dernière tranche (80 à 99).':'Les apprenants la maîtrisent-ils ? Si oui, passez à la tranche supérieure.'}</p>
     <div class="chips">${TRANCHES.map(t=>`<label><input type="radio" name="gmTr" value="${t}" ${(last?o.curTr:sugg)===t?'checked':''}>${t}${t===sugg&&!last?' (tranche supérieure)':t===o.curTr?' (même tranche)':''}</label>`).join('')}</div>`:'';
   const wk=o.done?`<p style="margin:0 0 6px">Le plan de ${DISC[dk].name.toLowerCase()} de la <b>semaine n°${weekNo()}</b> (du ${fmtLun(S.lundi,0)} au ${fmtLun(S.lundi,4)}) a déjà été généré.</p>
-    <label class="opt"><input type="radio" name="gmWk" value="next" checked><span><b>Générer le plan de la semaine suivante : semaine n°${weekNo()+1}</b> (du ${fmtLun(nl,0)} au ${fmtLun(nl,4)}). Les objectifs avancent selon le bilan de la semaine.</span></label>
+    <label class="opt"><input type="radio" name="gmWk" value="next" checked><span><b>Générer le plan de la semaine suivante : semaine n°${weekNo()+1}</b> (du ${fmtLun(nl,0)} au ${fmtLun(nl,4)}). ${Object.keys(genLog(dk)).some(x=>x>S.lundi)?'Ce plan a déjà été généré : il est simplement rétabli.':'Les objectifs avancent selon le bilan de la semaine.'}</span></label>
     <label class="opt"><input type="radio" name="gmWk" value="same"><span>Mettre à jour le plan de la semaine n°${weekNo()} (corrections), sans changer de semaine.</span></label>`
     :`<p style="margin:0 0 6px">Nouvelle semaine : <b>semaine n°${weekNo()}</b> (du ${fmtLun(S.lundi,0)} au ${fmtLun(S.lundi,4)}).</p>`;
   const m=document.createElement('div');m.className='gm';m.id='genModal';
@@ -1716,13 +1717,14 @@ function genModal(dk,o){const old=document.getElementById('genModal');if(old)old
   if(o.done&&o.tra)m.querySelectorAll('input[name=gmWk]').forEach(r=>r.addEventListener('change',()=>{const v=m.querySelector('input[name=gmWk]:checked').value;const t=v==='same'?o.curTr:(last?o.curTr:sugg);const x=m.querySelector(`input[name=gmTr][value="${t}"]`);if(x)x.checked=true}));
   m.querySelector('#gmCancel').onclick=()=>m.remove();
   m.querySelector('#gmOk').onclick=()=>{const w=m.querySelector('input[name=gmWk]:checked'),t=m.querySelector('input[name=gmTr]:checked');
+    if(w&&w.value==='next'&&Object.keys(genLog(dk)).some(x=>x>S.lundi)){m.remove();nextWeek();return}
     if(t)S[dk].tranche=t.value;m.remove();doGenerate(dk,!!(w&&w.value==='next'))};
 }
 function doGenerate(dk,next){
   let autoMsg='';const log=genLog(dk);
   if(next){const before={};GRS(dk).forEach(g=>before[g]=stepIdx(dk,g));const END=shiftWeek();const mc=monthChanges(dk,before);
       autoMsg=`Semaine ${S.semaine} préparée`+(shiftWeek.REP.length?` : reprise des objectifs non atteints pour ${shiftWeek.REP.join(', ')} ; les autres groupes passent à l’objectif suivant`:' : chaque groupe passe à l’objectif suivant')+(mc.length?` ; nouvel objectif du mois pour ${mc.map(GNUM).join(', ')}`:'')+(END.length?`. Programmation terminée pour ${END.join(', ')} : faites passer le test ASER.`:'.')}
-  log[S.lundi]={sem:S.semaine,steps:Object.assign({},S[dk].step),at:Date.now(),tr:S[dk].tranche||TRANCHES[0]};
+  log[S.lundi]={sem:S.semaine,steps:Object.assign({},S[dk].step),at:Date.now(),tr:S[dk].tranche||TRANCHES[0],snap:JSON.parse(JSON.stringify({vary:S[dk].vary||{},reprise:S[dk].reprise||{},eval:S[dk].eval||{},days:S[dk].days,first:S[dk].first}))};S.navLock=0;
   GEN[dk]=sig(dk);
   if(S.lundi){S.sessLog[S.lundi]=S.sessLog[S.lundi]||{};S.sessLog[S.lundi][dk]=activeDays().length;persist()}
   renderPlan();
@@ -1868,6 +1870,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.tr){S[dk].tranche=b.dataset.tr;GEN[dk]=null;renderAll();toast('Tranche de nombres de la semaine : '+b.dataset.tr);return}
   if(b.id==='btnGen'){generate();return}
   if(b.id==='btnNext'){nextWeek();return}
+  if(b.id==='btnPrev'){prevWeek();return}
   if(b.id==='btnRepeat'){repeatWeek();return}
   if(b.dataset.diag){const [g,l,k,v]=b.dataset.diag.split('.');const dk=cur(),A=diagOf(dk,l);A[k]=v;
     const Q=DIAG[dk][l];const i=Q.findIndex(q=>q.k===k);if(v==='non')Q.slice(i+1).forEach(q=>delete A[q.k]);
@@ -1919,10 +1922,32 @@ function shiftWeek(all){const prev=S.lundi;const ENDMSG=[],REP=[];
     S[dk].vary=Object.assign({g1:0,g2:0,g3:0},keepVary);GEN[dk]=null;applyAlternation(dk)});
   shiftWeek.REP=REP;return ENDMSG}
 function monthChanges(dk,before){return GRS(dk).filter(g=>{const l=listOf(dk,g);if(!l||before[g]==null)return false;const A=DISC[dk].steps[l];return A[before[g]]&&A[stepIdx(dk,g)]&&A[before[g]].m!==A[stepIdx(dk,g)].m})}
-function autoCatchUp(){if(!S||!S.lundi)return;const today=new Date();today.setHours(12,0,0,0);let n=0;
+function autoCatchUp(){if(!S||!S.lundi||S.navLock)return;const today=new Date();today.setHours(12,0,0,0);let n=0;
   while(n<60){const l=new Date(S.lundi+'T12:00:00');if(today-l<7*86400000)break;shiftWeek();n++}
   if(n)persist();return n}
+/* navigation entre les semaines déjà générées (retour à la semaine précédente, puis à la suivante) */
+const addW=(l,n)=>{const d=new Date(l+'T12:00:00');d.setDate(d.getDate()+7*n);return d.toISOString().slice(0,10)};
+function maxLogged(){let m='';['math','lect'].forEach(dk=>Object.keys(genLog(dk)).forEach(l=>{if(l>m)m=l}));return m}
+function goWeek(l){const got=[];
+  ['math','lect'].forEach(dk=>{const e=genLog(dk)[l];if(!e)return;got.push(dk);
+    S[dk].step=Object.assign({},S[dk].step,e.steps);if(e.tr)S[dk].tranche=e.tr;
+    const sn=e.snap;if(sn){S[dk].vary=Object.assign({g1:0,g2:0,g3:0},sn.vary);S[dk].reprise=sn.reprise||{};S[dk].eval=sn.eval||{};if(sn.first)S[dk].first=sn.first;
+      if(sn.days&&!Array.isArray(sn.days))S[dk].days=sn.days}
+    else{S[dk].eval={};DAYS.forEach(d=>S[dk].days[d.k].ov={common:blankOv(),g1:blankOv(),g2:blankOv(),g3:blankOv(),cg1:blankOv(),cg2:blankOv(),cg3:blankOv()});applyAlternation(dk)}});
+  if(!got.length)return got;
+  const e=genLog(got[0])[l];S.lundi=l;S.semaine=String(e.sem||S.semaine);
+  GEN={math:null,lect:null};
+  S.navLock=l<maxLogged()?1:0;return got}
+function weekGen(got){const t=S.tab;got.forEach(dk=>{S.tab=dk;renderAll()});S.tab=t;renderAll();got.forEach(dk=>GEN[dk]=sig(dk));renderAll()}
+function prevWeek(){
+  if(!S.lundi||weekNo()<=1&&!genLog('math')[addW(S.lundi,-1)]&&!genLog('lect')[addW(S.lundi,-1)]){toast('Vous êtes à la première semaine : il n’y a pas de semaine précédente.');return}
+  const l=Object.keys(Object.assign({},genLog('math'),genLog('lect'))).filter(x=>x<S.lundi).sort().pop();
+  if(!l){toast('Aucun plan de session n’a été généré pour une semaine précédente.');return}
+  const got=goWeek(l);persist();renderAll();weekGen(got);
+  toast(`Retour à la semaine n°${S.semaine} (du ${fmtLun(S.lundi,0)} au ${fmtLun(S.lundi,4)}) : plan${got.length>1?'s':''} de ${got.map(d=>DISC[d].name.toLowerCase()).join(' et de ')} à nouveau disponible${got.length>1?'s':''} (téléchargement, impression). « Semaine suivante → » vous ramène ensuite à la semaine suivante.`)}
 function nextWeek(){
+  if(S.lundi){const l=Object.keys(Object.assign({},genLog('math'),genLog('lect'))).filter(x=>x>S.lundi).sort()[0];
+    if(l){const got=goWeek(l);persist();renderAll();weekGen(got);toast(`Semaine n°${S.semaine} (du ${fmtLun(S.lundi,0)}) : plan${got.length>1?'s':''} déjà généré${got.length>1?'s':''} rétabli${got.length>1?'s':''}.`+(S.navLock?'':' Vous êtes revenu(e) à la dernière semaine préparée.'));return}}
   const END=shiftWeek(true);const REPm=shiftWeek.REP;
   renderAll();toast((REPm.length?`Semaine ${S.semaine} : reprise des objectifs non atteints pour ${REPm.join(', ')}. `:`Semaine ${S.semaine} : chaque groupe passe à l’objectif suivant. `)+(END.length?`Programmation terminée pour : ${END.join(', ')}. Faites passer le test ASER.`:''));
 }
