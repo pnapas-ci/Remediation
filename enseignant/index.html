@@ -70,6 +70,8 @@ body.homMode #classeW{display:none}
 .lvl input[type=checkbox]{width:18px;height:18px;flex:none}
 .lvl .nm{flex:1;font-weight:600}
 .lvl input[type=number]{width:96px}
+.lvl .effv{margin-left:auto;min-width:96px;text-align:right;font-weight:700;color:#1d5c3a}.lvl .effv.z{color:#999;font-weight:400}
+#grpList .gl{border:1px solid #cfe3d6;background:#f6fbf8;border-radius:12px;padding:12px;margin:0 0 12px}#grpList h3{margin:0 0 6px;font-size:16px}#grpList .effs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}#grpList .effs span{background:#fff;border:1px solid #cfe3d6;border-radius:20px;padding:3px 10px;font-size:13px}#grpList .effs b{color:#1d5c3a}#grpList table{width:100%}
 .badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:#fff;border:1px solid var(--line)}
 .lowest{margin-top:8px;font-size:13.5px}
 .notice{background:var(--warns);color:var(--warn);border:1px solid #f0d9a8;border-radius:6px;padding:8px 10px;font-size:13.5px;margin-top:10px}
@@ -345,7 +347,8 @@ textarea.autogrow{resize:none;overflow:hidden;min-height:0;line-height:1.35;whit
 
 <section class="card">
   <h2><span class="step">3</span> Groupes de niveau (résultats ASER) : <span class="dn"></span></h2>
-  <p class="hint">Cochez les niveaux présents et indiquez les effectifs. Pour chaque grand groupe, tout est préparé pour le <b>niveau le plus faible</b> présent.</p>
+  <p class="hint">Les niveaux et les effectifs sont <b>calculés automatiquement</b> à partir de la liste des apprenants et de leurs résultats au test ASER (section 2) : ils ne se saisissent pas à la main. Pour chaque grand groupe, tout est préparé pour le <b>niveau le plus faible</b> présent.</p>
+  <div id="grpList"></div>
   <div class="groups" id="levels"></div>
   <div class="notice" id="lvlNotice"></div>
 </section>
@@ -1409,20 +1412,48 @@ function renderLevels(){
   const part=g=>{
     const l=listOf(dk,g);
     return `<div class="grp ${g}"><h3>${GNAME(dk,g)}</h3>
-    ${D.LV.filter(x=>gOf(dk,x)===g).map(x=>`<div class="lvl"><input type="checkbox" id="lv_${x.k}" data-lv="${x.k}" ${st.levels[x.k].on?'checked':''} ${S.eleves.length&&!hEmp?'disabled':''}>
+    ${D.LV.filter(x=>gOf(dk,x)===g).map(x=>`<div class="lvl"><input type="checkbox" id="lv_${x.k}" data-lv="${x.k}" ${st.levels[x.k].on?'checked':''} ${hEmp?'':'disabled'}>
       <label class="nm" for="lv_${x.k}">${x.n}</label>
-      <input type="number" min="0" placeholder="Effectif" data-eff="${x.k}" value="${esc(st.levels[x.k].eff)}" ${st.levels[x.k].on&&!S.eleves.length?'':'disabled'} aria-label="Effectif ${x.n}"></div>`).join('')}
+      <span class="effv ${parseInt(st.levels[x.k].eff)?'':'z'}" title="Effectif calculé à partir de la liste des apprenants">${parseInt(st.levels[x.k].eff)||0} app.</span></div>`).join('')}
     <div class="lowest">${l?`Niveau le plus faible : <b>${lowestName(dk,g)}</b>. Activités du niveau <span class="badge">${D.LN[l]}</span>`:'<i>Aucun niveau coché.</i>'}</div></div>`;
   };
   document.getElementById('levels').innerHTML=GRS(dk).map(part).join('');document.getElementById('levels').classList.toggle('hom3',isHom());
   const msgs=[];
-  if(hEmp&&S.eleves.length)msgs.push('Aucun apprenant de la liste n’est encore dans votre groupe de niveau en '+(dk==='math'?'mathématiques':'lecture')+' : cochez le niveau du groupe (le plan est généré pour ce niveau), puis ajoutez vos apprenants en section 2.');
+  if(hEmp)msgs.push('Aucun apprenant n’est encore dans votre groupe de niveau en '+(dk==='math'?'mathématiques':'lecture')+' : ajoutez-les ci-dessus (ou importez les résultats ASER en section 2). En attendant, le niveau du groupe est coché pour pouvoir générer le plan.');
   else if(S.eleves.length)msgs.push('Niveaux et effectifs calculés automatiquement à partir de la liste des apprenants (section 2).');
-  if(!presentGroups(dk).length)msgs.push('Cochez au moins un niveau.');
+  if(!presentGroups(dk).length)msgs.push(isHom()&&!HG(dk)?'Choisissez votre groupe de niveau en '+(dk==='math'?'mathématiques':'lecture')+' (section 1).':'Saisissez d’abord la liste des apprenants et leurs niveaux au test ASER (section 2) : les niveaux et les effectifs se remplissent automatiquement.');
   else if(isHom())msgs.push('Classe homogène : 3 groupes de niveau. Un plan de session est établi pour chaque groupe de niveau présent ; chaque jour, l’enseignant conduit le groupe (15 min de reconnaissance puis 30 min d’activité), sans alternance ni autonomie.');
   else if(!(listOf(dk,'g1')&&listOf(dk,'g2')))msgs.push('Un seul grand groupe est présent : la classe est homogène pour cette discipline. Le plan reste généré, sans alternance.');
   document.getElementById('lvlNotice').innerHTML=msgs.map(esc).join('<br>');
+  renderGrpList();
 }
+/* ===== Classe homogène : liste des apprenants du groupe tenu dans la discipline choisie ===== */
+let GA=null;
+function inGrp(e,dk){if(!HG(dk))return false;const x=DISC[dk].LV.find(y=>y.k===curLevel(e,dk));return !!(x&&gOf(dk,x)===HG(dk))}
+function renderGrpList(){const box=document.getElementById('grpList');if(!box)return;const dk=cur();
+  if(!isHom()||!HG(dk)){box.innerHTML='';return}
+  const D=DISC[dk],g=HG(dk),gl=D.LV.filter(x=>gOf(dk,x)===g),N=LVN(dk),tk=curT(),f=dk==='math'?'m':'l',fo=dk==='math'?'om':'ol';
+  const L=S.eleves.map((e,i)=>({e,i})).filter(o=>inGrp(o.e,dk));
+  const nG=L.filter(o=>o.e.sexe==='G').length,nF=L.filter(o=>o.e.sexe==='F').length;
+  const autres=S.eleves.filter(e=>curLevel(e,dk)&&!inGrp(e,dk)).length;
+  const rows=L.map((o,j)=>{const e=o.e,b=baseOf(e,dk).lvl,c=curLevel(e,dk);return `<tr><td class="num">${j+1}</td><td>${esc(e.nom||'—')}</td><td class="c">${esc(e.sexe||'—')}</td><td>${esc(e.orig||e.co||'Ma classe')}</td><td>${b?N[b]:'—'}</td><td>${c!==b?'<b>'+N[c]+'</b>':N[c]}</td><td class="c">${esc((e.t[tk]||{})[fo]||'—')}</td><td>${e.man?`<button class="del" data-gadel="${o.i}" title="Retirer de la liste">✕</button>`:''}</td></tr>`}).join('');
+  const opt=(arr,v)=>'<option value="">—</option>'+arr.map(x=>`<option value="${x.k}" ${v===x.k?'selected':''}>${x.n}</option>`).join('');
+  const form=GA&&GA.dk===dk?`<div class="pform" style="margin-top:8px"><h4>➕ Ajouter un apprenant venant d’une autre classe</h4>
+    <div class="grid g4">
+     <label class="f">Nom et prénoms<input data-ga="nom" data-up value="${esc(GA.nom)}"></label>
+     <label class="f">Sexe<select data-ga="sexe"><option value="">—</option><option ${GA.sexe==='G'?'selected':''}>G</option><option ${GA.sexe==='F'?'selected':''}>F</option></select></label>
+     <label class="f">Classe d’origine<select data-ga="co"><option value="">—</option>${['CE1','CE2','CM1','CM2'].map(c=>`<option ${GA.co===c?'selected':''}>${c}</option>`).join('')}</select></label>
+     <label class="f">École (si autre école)<input data-ga="ec" data-up value="${esc(GA.ec)}"></label>
+     <label class="f">Niveau au test ASER (${dk==='math'?'mathématiques':'lecture'})<select data-ga="lv">${opt(gl,GA.lv)}</select></label>
+     <label class="f">N° de l’outil utilisé<select data-ga="ol"><option value="">—</option>${[1,2,3,4,5,6].map(n=>`<option ${String(GA.ol)===String(n)?'selected':''}>${n}</option>`).join('')}</select></label>
+    </div>
+    <div class="toolbar" style="margin:10px 0 0"><button class="primary" id="btnGAsave">Ajouter au groupe</button><button id="btnGAcancel">Fermer</button></div>
+    <p class="hint" style="margin:6px 0 0">Seuls les niveaux de votre groupe sont proposés. L’apprenant est ajouté à la liste (section 2) avec son résultat au test ASER ; les effectifs se mettent à jour automatiquement. Vous pouvez en ajouter plusieurs à la suite.</p></div>`:'';
+  box.innerHTML=`<div class="gl"><h3>👥 Apprenants de votre groupe en ${dk==='math'?'mathématiques':'lecture'} : ${esc(GNAME(dk,g).replace(/^Groupe \d : /,''))}</h3>
+   <div class="effs">${gl.map(x=>{const n=L.filter(o=>curLevel(o.e,dk)===x.k).length;return `<span>${x.n} : <b>${n}</b></span>`}).join('')}<span>Total : <b>${L.length}</b> (${nG} G, ${nF} F)</span></div>
+   ${L.length?`<div class="tblwrap"><table class="eltab"><thead><tr><th>N°</th><th>Nom et prénoms</th><th>Sexe</th><th>Classe d’origine</th><th>Niveau au test ASER</th><th>Niveau actuel</th><th>N° outil</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint" style="margin:0">Aucun apprenant de ce groupe pour le moment.</p>'}
+   <p class="hint" style="margin:8px 0 0">Les apprenants de votre classe (et ceux importés des autres classes, section 2) dont le niveau correspond à ce groupe s’ajoutent <b>automatiquement</b>.${autres?` ${autres} apprenant(s) de la liste ont un niveau d’un autre groupe : ils n’y figurent pas.`:''}</p>
+   ${GA&&GA.dk===dk?form:`<button id="btnGA" style="margin-top:8px">➕ Ajouter un apprenant venant d’une autre classe</button>`}</div>`}
 
 /* =====================================================================
    RENDU : PROGRESSION
@@ -1661,7 +1692,7 @@ const fmtLun=(l,o)=>{const d=new Date(l+'T12:00:00');d.setDate(d.getDate()+o);re
 function generate(){
   const dk=cur();
   homEnsure(dk);
-  if(!presentGroups(dk).length){toast(isHom()&&!HG(dk)?'Choisissez votre groupe de niveau en '+(dk==='math'?'mathématiques':'lecture')+' (section 1)':'Cochez d’abord les niveaux (section 3)');return}
+  if(!presentGroups(dk).length){toast(isHom()&&!HG(dk)?'Choisissez votre groupe de niveau en '+(dk==='math'?'mathématiques':'lecture')+' (section 1)':'Saisissez d’abord la liste des apprenants et leurs niveaux au test ASER (section 2)');return}
   if(diagBlock(dk))return;
   if(!S.lundi){S.lundi=mondayOf(new Date());if(!S.semaine)S.semaine='1'}
   const log=genLog(dk),done=!!log[S.lundi],tra=trApplies(dk),curTr=S[dk].tranche||TRANCHES[0],pv=prevTr(dk);
@@ -1733,9 +1764,9 @@ function renderAll(){
 document.addEventListener('input',e=>{
   const el=e.target,dk=cur();
   if(el.dataset.k&&isTxt(el)){S[el.dataset.k]=el.value;persist();renderPlan();return}
-  if(el.dataset.eff){S[dk].levels[el.dataset.eff].eff=el.value;persist();renderPlan();return}
   if(el.dataset.pf&&isTxt(el)){PF[el.dataset.pf]=el.value;return}
   if(el.dataset.na&&NA&&isTxt(el)){NA[el.dataset.na]=el.value;return}
+  if(el.dataset.ga&&GA&&isTxt(el)){GA[el.dataset.ga]=el.value;return}
   if(el.dataset.el&&isTxt(el)){const [i,f]=el.dataset.el.split('.');S.eleves[+i][f]=el.value;persist();return}
   if(el.dataset.ov&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA')){const [d,k,f]=el.dataset.ov.split('.');(S[dk].days[d].ov[k]=S[dk].days[d].ov[k]||blankOv())[f]=el.value;persist();renderPlan();return}
 });
@@ -1752,6 +1783,7 @@ document.addEventListener('change',e=>{
     if((f==='l'||f==='m')&&el.value&&!S.tests[tk].date)S.tests[tk].date=new Date().toISOString().slice(0,10);
     deriveAll();renderAll();return}
   if(el.id==='tDate'){S.tests[curT()].date=el.value;deriveAll();renderAll();return}
+  if(el.dataset.ga&&GA){GA[el.dataset.ga]=el.value;if(!isTxt(el))renderGrpList();return}
   if(el.dataset.na&&NA){NA[el.dataset.na]=el.value;if(el.dataset.na==='dk'){NA.from='';NA.to=''}if(!isTxt(el))renderEleves();return}
   if(el.dataset.el){const [i,f]=el.dataset.el.split('.');const e=S.eleves[+i];if(!e)return;
     e[f]=el.type==='checkbox'?(el.checked?'1':''):el.value;
@@ -1762,11 +1794,11 @@ document.addEventListener('change',e=>{
   if(el.id==='aserImport'){aserImport(el.files);setTimeout(()=>{el.value=''},500);return}
   if(el.id==='ficheFile'){ficheImport(el.files[0]);setTimeout(()=>{el.value=''},500);return}
   if(el.dataset.k){const _old=S[el.dataset.k];S[el.dataset.k]=el.value;if(el.dataset.k==='mer'){applyAlternation('math');applyAlternation('lect')}
-    if(el.dataset.k==='homGrpM'||el.dataset.k==='homGrpL'){if(idLocked()&&!confirm('Changer le groupe de niveau tenu en '+(el.dataset.k==='homGrpM'?'mathématiques':'lecture')+' ?\n\nLes apprenants qui ne font partie d’aucun de vos groupes seront retirés de la liste ; vous ajouterez ensuite ceux du nouveau groupe.')){S[el.dataset.k]=_old;renderAll();return}const dk=el.dataset.k==='homGrpM'?'math':'lect';if(!S.homGrpM&&!S.homGrpL){S[el.dataset.k==='homGrpM'?'homGrpL':'homGrpM']='g1'}
+    if(el.dataset.k==='homGrpM'||el.dataset.k==='homGrpL'){if(idLocked()&&!confirm('Changer le groupe de niveau tenu en '+(el.dataset.k==='homGrpM'?'mathématiques':'lecture')+' ?\n\nLes apprenants venus d’autres classes qui ne font partie d’aucun de vos groupes seront retirés de la liste ; ceux de votre classe sont conservés. Les apprenants du nouveau groupe s’affichent automatiquement.')){S[el.dataset.k]=_old;renderAll();return}const dk=el.dataset.k==='homGrpM'?'math':'lect';if(!S.homGrpM&&!S.homGrpL){S[el.dataset.k==='homGrpM'?'homGrpL':'homGrpM']='g1'}
       /* on retire de la discipline les apprenants qui n’appartiennent plus à aucun des groupes tenus */
       const inG=(e,d)=>{const x=DISC[d].LV.find(y=>y.k===curLevel(e,d));return !!(x&&HG(d)&&HOM_G[x.l]===HG(d))};let out=0;
       S.eleves=S.eleves.filter(e=>{if(e.hd)e.hd=e.hd.filter(d=>d!==dk||inG(e,d));if(inG(e,dk)&&(e.hd||null)){if(!e.hd.includes(dk))e.hd.push(dk)}
-        const keep=DKS().some(d=>inG(e,d))||!(e.orig||e.hd);if(!keep)out++;return keep});
+        const keep=DKS().some(d=>inG(e,d))||!e.orig;if(!keep)out++;return keep});
       if(isHom()&&!idLocked())S.classe=homLabel();
       GEN={math:null,lect:null};toast('Groupe tenu en '+(dk==='math'?'mathématiques':'lecture')+' : '+(HG(dk)?GNAME(dk,HG(dk)).replace(/^Groupe \d : /,''):'aucun')+(out?' – '+out+' apprenant(s) de l’ancien groupe retiré(s)':'')+'. Importez les résultats ASER (ou ajoutez les apprenants) du nouveau groupe.')}
     if(el.dataset.k==='typeClasse'){['math','lect'].forEach(d=>{S[d].step={g1:0,g2:0,g3:0};S[d].vary={g1:0,g2:0,g3:0}});GEN={math:null,lect:null};toast(isHom()?'Classe homogène : 3 groupes de niveau, un plan de session par groupe':'Classe hétérogène : 2 groupes de niveau, avec alternance')}
@@ -1800,6 +1832,14 @@ document.addEventListener('click',e=>{
   if(b.dataset.trf!=null){transferExport(+b.dataset.trf);return}
   if(b.id==='btnNA'){const dk=cur();NA={nom:'',sexe:'',co:'',dk,from:'',to:'',date:new Date().toISOString().slice(0,10),note:''};renderEleves();return}
   if(b.id==='btnNAcancel'){NA=null;renderEleves();return}
+  if(b.id==='btnGA'){GA={dk:cur(),nom:'',sexe:'',co:'',ec:'',lv:'',ol:''};renderGrpList();const n=document.querySelector('[data-ga=nom]');if(n)n.focus();return}
+  if(b.id==='btnGAcancel'){GA=null;renderGrpList();return}
+  if(b.id==='btnGAsave'){if(!GA||!UP(GA.nom)||!GA.lv){toast('Saisissez au moins le nom et le niveau au test ASER');return}
+    const dk=GA.dk,e=newEleve(UP(GA.nom));e.sexe=GA.sexe;e.co=GA.co;e.orig=[GA.co,UP(GA.ec||'')].filter(Boolean).join(' – ')||'Autre classe';e.hd=[dk];e.man=1;
+    const tk=curT();e.t[tk][dk==='math'?'m':'l']=GA.lv;if(GA.ol)e.t[tk][dk==='math'?'om':'ol']=GA.ol;
+    S.eleves.push(e);toast(e.nom+' ajouté(e) au groupe : '+LVN(dk)[GA.lv]);GA=Object.assign(GA,{nom:'',sexe:'',lv:GA.lv,ol:GA.ol});
+    deriveAll();syncLevels();GEN={math:null,lect:null};persist();renderAll();const n=document.querySelector('[data-ga=nom]');if(n)n.focus();return}
+  if(b.dataset.gadel!=null){const e=S.eleves[+b.dataset.gadel];if(e&&confirm('Retirer '+(e.nom||'cet apprenant')+' de la liste ?')){S.eleves.splice(+b.dataset.gadel,1);S.progs=S.progs.filter(p=>p.eid!==e.id);deriveAll();syncLevels();GEN={math:null,lect:null};persist();renderAll()}return}
   if(b.id==='btnNAsave'){if(!NA||!UP(NA.nom)||!NA.to||!NA.date){toast('Saisissez au moins le nom, le nouveau niveau et la date de progression');return}
     const L=DISC[NA.dk].LV.map(x=>x.k);if(NA.from&&L.indexOf(NA.from)>=L.indexOf(NA.to)){toast('Le nouveau niveau doit être supérieur au niveau avant la progression');return}
     const e=newEleve(UP(NA.nom));e.sexe=NA.sexe;e.co=NA.co;e.hd=[NA.dk];e.arr='1';const tk=curT();if(NA.from)e.t[tk][NA.dk==='math'?'m':'l']=NA.from;
@@ -2026,7 +2066,6 @@ function histHTML(){
   return `<details class="hist" open><summary>Historique des progressions (${S.progs.length})</summary><div class="tblwrap"><table class="eltab"><thead><tr><th>Date</th><th>Apprenant</th><th>Discipline</th><th>Passage</th><th>Test</th><th>Contre-test</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 function syncLevels(){
-  if(!S.eleves.length)return;
   ['math','lect'].forEach(dk=>{
     const st=S[dk];const b=GRS(dk).map(g=>listOf(dk,g));
     DISC[dk].LV.forEach(x=>{const n=S.eleves.filter(e=>curLevel(e,dk)===x.k).length;st.levels[x.k].on=n>0;st.levels[x.k].eff=n?String(n):''});
