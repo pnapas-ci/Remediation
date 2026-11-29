@@ -1257,6 +1257,9 @@ function homLabel(){return UP('Groupe de niveau '+DKS().map(dk=>GNAME(dk,HG(dk))
 const GNUM=g=>'Groupe '+g.slice(1);
 function GNAME(dk,g){const D=DISC[dk];if(!isHom())return D.G[g];const l=Object.keys(HOM_G).find(k=>HOM_G[k]===g&&D.LN[k]);return GNUM(g)+' : '+D.LN[l]}
 const presentGroups=dk=>GRS(dk).filter(g=>listOf(dk,g));
+/* classe homogène : si aucun apprenant de la liste n'est dans le groupe tenu, on retient le niveau choisi (ou le 1er niveau du groupe) pour pouvoir générer le plan */
+function homEmpty(dk){if(!isHom()||!HG(dk))return false;const g=HG(dk);return !S.eleves.some(e=>{const x=DISC[dk].LV.find(y=>y.k===curLevel(e,dk));return x&&gOf(dk,x)===g})}
+function homEnsure(dk){if(!isHom()||!HG(dk)||listOf(dk,HG(dk)))return;const g=HG(dk),st=S[dk];const pref=(st.homLv||{})[g];const x=DISC[dk].LV.find(y=>y.k===pref&&gOf(dk,y)===g)||DISC[dk].LV.find(y=>gOf(dk,y)===g);if(x)st.levels[x.k].on=true}
 function homSync(){const h=isHom();document.body.classList.toggle('homMode',h);
   [['math','homGrpMSel'],['lect','homGrpLSel']].forEach(([dk,id])=>{const sel=document.getElementById(id);if(!sel)return;const save=S.typeClasse;S.typeClasse='hom';
     sel.innerHTML=['g1','g2','g3'].map(g=>`<option value="${g}">${esc(GNAME(dk,g)+'')}</option>`).join('')+`<option value="">Aucun groupe en ${dk==='math'?'mathématiques':'lecture'}</option>`;S.typeClasse=save});
@@ -1392,18 +1395,19 @@ function compute(dk,focus){
    RENDU : NIVEAUX
    ===================================================================== */
 function renderLevels(){
-  const dk=cur(),D=DISC[dk],st=S[dk];
+  const dk=cur(),D=DISC[dk],st=S[dk];homEnsure(dk);const hEmp=homEmpty(dk);
   const part=g=>{
     const l=listOf(dk,g);
     return `<div class="grp ${g}"><h3>${GNAME(dk,g)}</h3>
-    ${D.LV.filter(x=>gOf(dk,x)===g).map(x=>`<div class="lvl"><input type="checkbox" id="lv_${x.k}" data-lv="${x.k}" ${st.levels[x.k].on?'checked':''} ${S.eleves.length?'disabled':''}>
+    ${D.LV.filter(x=>gOf(dk,x)===g).map(x=>`<div class="lvl"><input type="checkbox" id="lv_${x.k}" data-lv="${x.k}" ${st.levels[x.k].on?'checked':''} ${S.eleves.length&&!hEmp?'disabled':''}>
       <label class="nm" for="lv_${x.k}">${x.n}</label>
       <input type="number" min="0" placeholder="Effectif" data-eff="${x.k}" value="${esc(st.levels[x.k].eff)}" ${st.levels[x.k].on&&!S.eleves.length?'':'disabled'} aria-label="Effectif ${x.n}"></div>`).join('')}
     <div class="lowest">${l?`Niveau le plus faible : <b>${lowestName(dk,g)}</b>. Activités du niveau <span class="badge">${D.LN[l]}</span>`:'<i>Aucun niveau coché.</i>'}</div></div>`;
   };
   document.getElementById('levels').innerHTML=GRS(dk).map(part).join('');document.getElementById('levels').classList.toggle('hom3',isHom());
   const msgs=[];
-  if(S.eleves.length)msgs.push('Niveaux et effectifs calculés automatiquement à partir de la liste des apprenants (section 2).');
+  if(hEmp&&S.eleves.length)msgs.push('Aucun apprenant de la liste n’est encore dans votre groupe de niveau en '+(dk==='math'?'mathématiques':'lecture')+' : cochez le niveau du groupe (le plan est généré pour ce niveau), puis ajoutez vos apprenants en section 2.');
+  else if(S.eleves.length)msgs.push('Niveaux et effectifs calculés automatiquement à partir de la liste des apprenants (section 2).');
   if(!presentGroups(dk).length)msgs.push('Cochez au moins un niveau.');
   else if(isHom())msgs.push('Classe homogène : 3 groupes de niveau. Un plan de session est établi pour chaque groupe de niveau présent ; chaque jour, l’enseignant conduit le groupe (15 min de reconnaissance puis 30 min d’activité), sans alternance ni autonomie.');
   else if(!(listOf(dk,'g1')&&listOf(dk,'g2')))msgs.push('Un seul grand groupe est présent : la classe est homogène pour cette discipline. Le plan reste généré, sans alternance.');
@@ -1646,7 +1650,8 @@ const nextTrOf=t=>TRANCHES[Math.min(TRANCHES.indexOf(t)+1,TRANCHES.length-1)];
 const fmtLun=(l,o)=>{const d=new Date(l+'T12:00:00');d.setDate(d.getDate()+o);return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})};
 function generate(){
   const dk=cur();
-  if(!presentGroups(dk).length){toast('Cochez d’abord les niveaux');return}
+  homEnsure(dk);
+  if(!presentGroups(dk).length){toast(isHom()&&!HG(dk)?'Choisissez votre groupe de niveau en '+(dk==='math'?'mathématiques':'lecture')+' (section 1)':'Cochez d’abord les niveaux (section 3)');return}
   if(diagBlock(dk))return;
   if(!S.lundi){S.lundi=mondayOf(new Date());if(!S.semaine)S.semaine='1'}
   const log=genLog(dk),done=!!log[S.lundi],tra=trApplies(dk),curTr=S[dk].tranche||TRANCHES[0],pv=prevTr(dk);
@@ -1756,7 +1761,7 @@ document.addEventListener('change',e=>{
       GEN={math:null,lect:null};toast('Groupe tenu en '+(dk==='math'?'mathématiques':'lecture')+' : '+(HG(dk)?GNAME(dk,HG(dk)).replace(/^Groupe \d : /,''):'aucun')+(out?' – '+out+' apprenant(s) de l’ancien groupe retiré(s)':'')+'. Importez les résultats ASER (ou ajoutez les apprenants) du nouveau groupe.')}
     if(el.dataset.k==='typeClasse'){['math','lect'].forEach(d=>{S[d].step={g1:0,g2:0,g3:0};S[d].vary={g1:0,g2:0,g3:0}});GEN={math:null,lect:null};toast(isHom()?'Classe homogène : 3 groupes de niveau, un plan de session par groupe':'Classe hétérogène : 2 groupes de niveau, avec alternance')}
     renderAll();return}
-  if(el.dataset.lv){const b=GRS(dk).map(g=>listOf(dk,g));S[dk].levels[el.dataset.lv].on=el.checked;GRS(dk).forEach((g,i)=>{if(listOf(dk,g)!==b[i])S[dk].step[g]=0});renderAll();return}
+  if(el.dataset.lv){const b=GRS(dk).map(g=>listOf(dk,g));S[dk].levels[el.dataset.lv].on=el.checked;if(isHom()&&HG(dk)){const st=S[dk];st.homLv=st.homLv||{};if(el.checked)st.homLv[HG(dk)]=el.dataset.lv;else{if(st.homLv[HG(dk)]===el.dataset.lv)delete st.homLv[HG(dk)];if(homEmpty(dk)&&!listOf(dk,HG(dk))){S[dk].levels[el.dataset.lv].on=true;toast('Gardez au moins un niveau coché pour générer le plan');}}}GRS(dk).forEach((g,i)=>{if(listOf(dk,g)!==b[i])S[dk].step[g]=0});renderAll();return}
   if(el.dataset.ov){const [d,k,f]=el.dataset.ov.split('.');(S[dk].days[d].ov[k]=S[dk].days[d].ov[k]||blankOv())[f]=el.value;renderAll();return}
   if(el.dataset.month){const g=el.dataset.month,arr=stepsOf(dk,g);const k=arr.findIndex(x=>x.m===+el.value);S[dk].step[g]=Math.max(0,k);renderAll();return}
   if(el.id==='trSel'){S[dk].tranche=el.value;renderAll();return}
@@ -2015,6 +2020,7 @@ function syncLevels(){
   ['math','lect'].forEach(dk=>{
     const st=S[dk];const b=GRS(dk).map(g=>listOf(dk,g));
     DISC[dk].LV.forEach(x=>{const n=S.eleves.filter(e=>curLevel(e,dk)===x.k).length;st.levels[x.k].on=n>0;st.levels[x.k].eff=n?String(n):''});
+    homEnsure(dk);
     GRS(dk).forEach((g,i)=>{if(listOf(dk,g)!==b[i])st.step[g]=0});
   });
 }
