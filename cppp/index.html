@@ -415,13 +415,21 @@ const CONTACT_TEL='07 57 69 67 96';
 /* liste de blocage publiée par le gestionnaire (identifiants chiffrés) */
 const BLOCK_URL='https://raw.githubusercontent.com/pnapas-ci/Remediation/main/blocage.json';
 function blkHash(id){id=(id||'').toUpperCase().replace(/[^A-Z0-9]/g,'');return fnv('BLK|'+LIC_SALT+'|'+id,2166136261).toString(36)+fnv(id+'|BLK|'+LIC_SALT,0x9E3779B9).toString(36)}
-function checkBlock(){try{if(navigator.onLine===false||typeof fetch!=='function')return;
-  fetch(BLOCK_URL+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!Array.isArray(j.h))return;
-    const b=j.h.includes(blkHash(LIC.id))?1:0;if(b!==(LIC.blk?1:0)){LIC.blk=b;saveLic();location.reload()}}).catch(()=>{})}catch(e){}}
-setTimeout(checkBlock,1500);setInterval(checkBlock,6*3600000);window.addEventListener('online',checkBlock);
+/* activation à distance : le gestionnaire publie, dans la même liste, l’empreinte chiffrée de l’identifiant et du type de licence */
+function actHash(id,yi){id=(id||'').toUpperCase().replace(/[^A-Z0-9]/g,'');return fnv('ACT|'+yi+'|'+LIC_SALT+'|'+id,2166136261).toString(36)+fnv(id+'|ACT|'+yi+'|'+LIC_SALT,0x9E3779B9).toString(36)}
+function checkBlock(manual){try{if(navigator.onLine===false||typeof fetch!=='function'){if(manual)manual('Pas de connexion Internet : connectez-vous puis réessayez.');return}
+  fetch(BLOCK_URL+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!Array.isArray(j.h)){if(manual)manual('Vérification impossible pour le moment : réessayez plus tard.');return}
+    const b=j.h.includes(blkHash(LIC.id))?1:0;if(b!==(LIC.blk?1:0)){LIC.blk=b;saveLic();location.reload();return}
+    if(!b&&Array.isArray(j.a)){for(const yi of [1,0]){if(isActivated()&&(LIC.yi===1||yi===0))break;if(j.a.includes(actHash(LIC.id,yi))&&tryActivate(licCode(LIC.id,yi))){LIC.ra=1;saveLic();try{sessionStorage.setItem('pnapas-ra','1')}catch(e){}location.reload();return}}}
+    if(manual)manual(isActivated()?'Cet appareil est déjà activé.':'Aucune activation à distance n’est encore publiée pour l’identifiant '+LIC.id+'. Après votre paiement par Wave, communiquez cet identifiant au '+CONTACT_TEL+', puis réessayez.')}).catch(()=>{if(manual)manual('Vérification impossible (réseau) : réessayez plus tard.')})}catch(e){}}
+setTimeout(()=>checkBlock(),1500);setInterval(()=>checkBlock(),6*3600000);window.addEventListener("online",()=>checkBlock());
 function contactHTML(full){return `<div class="contact">📞 <b>Renseignements${full?' et paiement du code d’activation':''} : <a href="tel:+2250757696796">${CONTACT_TEL}</a></b>${full?' – <b class="price">prix unique : 5 000 FCFA</b> <b class="wave">paiement uniquement par Wave</b>':''}</div>`}
 function actForm(lbl){return `<div class="act">Identifiant de cet appareil : <b class="lid">${LIC.id}</b> – communiquez-le pour obtenir votre ${lbl}.
-      <span class="actf"><input id="licInput" placeholder="${lbl[0].toUpperCase()+lbl.slice(1)}" autocomplete="off"><button class="primary" id="btnActivate">Activer</button></span></div>`+contactHTML(true)}
+      <span class="actf"><input id="licInput" placeholder="${lbl[0].toUpperCase()+lbl.slice(1)}" autocomplete="off"><button class="primary" id="btnActivate">Activer</button></span><button class="raBtn" type="button" data-ra="1">🌐 Activation à distance : vérifier</button><span class="raMsg"></span></div>`+contactHTML(true)}
+/* bouton « vérifier l’activation à distance » (bandeau et écran de verrouillage) */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ra]');if(!b)return;const m=b.parentElement.querySelector('.raMsg');b.disabled=true;if(m)m.textContent='Vérification en cours…';
+  checkBlock(t=>{b.disabled=false;if(m)m.textContent=t})});
+setTimeout(()=>{try{if(sessionStorage.getItem('pnapas-ra')){sessionStorage.removeItem('pnapas-ra');const t=document.getElementById('toast');if(typeof toast==='function')toast('✅ Licence activée à distance par le gestionnaire');else alert('Licence activée à distance par le gestionnaire')}}catch(e){}},800);
 
 /* ---- verrouillage complet après la période d'essai (ou à la fin de la licence) ---- */
 function lockOverlay(){let ov=document.getElementById('lockOv');const st=licState();
@@ -439,7 +447,7 @@ function lockOverlay(){let ov=document.getElementById('lockOv');const st=licStat
   const lbl=codeLbl();
   ov.innerHTML=`<div class="lockcard"><div class="lockic">🔒</div><h2>${title}</h2><p>${txt} <b>L’application est verrouillée : aucune action n’est possible tant qu’elle n’est pas activée.</b> Vos données restent enregistrées sur cet appareil.</p>
    ${term?'':`<p class="lid2">Identifiant de cet appareil : <b>${LIC.id}</b></p><p>Communiquez cet identifiant pour obtenir votre ${lbl}, puis saisissez-le ci-dessous.</p>
-   <div class="lockf"><input id="lockInput" placeholder="${lbl[0].toUpperCase()+lbl.slice(1)}" autocomplete="off"><button class="primary" id="lockBtn">Activer</button></div><div id="lockErr" class="lockerr"></div>`}
+   <div class="lockf"><input id="lockInput" placeholder="${lbl[0].toUpperCase()+lbl.slice(1)}" autocomplete="off"><button class="primary" id="lockBtn">Activer</button></div><div id="lockErr" class="lockerr"></div><div class="lockra"><button class="raBtn" type="button" data-ra="1">🌐 Le gestionnaire a activé ma licence à distance : vérifier</button><div class="raMsg"></div></div>`}
    ${blk?`<div class="lockct">📞 Renseignements : <a href="tel:+2250757696796"><b>${CONTACT_TEL}</b></a></div>`:`<div class="lockct">📞 Renseignements et paiement du code d’activation : <a href="tel:+2250757696796"><b>${CONTACT_TEL}</b></a><br><b class="price">prix unique : 5 000 FCFA</b> <b class="wave">paiement uniquement par Wave</b></div>`}</div>`;
 }
 function renderTrial(){
@@ -500,6 +508,8 @@ body.lockall{overflow:hidden}body.lockall>*:not(#lockOv):not(#toast){filter:blur
 #lockOv .lockct{margin-top:10px;background:#e9f8ff;border-radius:10px;padding:10px;font-size:14px}#lockOv .lockct a{color:inherit}
 #lockOv .price{display:inline-block;background:#fff3c4;color:#5a3d00;padding:1px 8px;border-radius:999px;margin-top:6px}#lockOv .wave{display:inline-block;background:#1dc8ff;color:#002b3d;padding:1px 8px;border-radius:999px;margin-top:6px}
 .trial .contact{margin-top:8px;font-size:14px}.trial .contact a{color:inherit}.trial .contact .price{background:#fff3c4;color:#5a3d00;padding:1px 8px;border-radius:999px;white-space:nowrap;margin-right:4px}.trial .contact .wave{background:#1dc8ff;color:#002b3d;padding:1px 8px;border-radius:999px;white-space:nowrap}.trial.ok .contact{margin-top:4px;font-size:13px}
+.raBtn{background:#fff;border:1px solid #2b5d9b;color:#183a66;border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}.raMsg{font-size:13px;font-weight:600}
+#lockOv .lockra{margin-top:8px}#lockOv .raBtn{width:100%;padding:9px}#lockOv .raMsg{margin-top:6px;color:#183a66}
 .trial.ok{background:#eaf6ef;border-color:#1f8a5b;color:#0f4d31;padding:8px 14px;font-size:13.5px}.trial.ok .ti{font-size:20px}.trial .actf button{flex:none}
   @media(max-width:640px){.trial{padding:10px 10px}.trial .ti{font-size:22px}.trial .actf{display:flex;width:100%;max-width:100%}.trial .actf input{flex:1;min-width:0;width:auto}}
   body.trialmode .wmable{background-image:url("data:image/svg+xml,${svg}");background-repeat:repeat}
