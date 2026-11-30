@@ -211,7 +211,7 @@ async function saveFile(name,data){
 }
 /* ===== Téléchargement des documents : Word (.doc) ou PDF ===== */
 const IS_MOB=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-function printHTML(html){
+function printHTML(html){if(typeof isActivated==='function'&&!isActivated()){toast(TRIAL_MSG);return}
   if(IS_MOB){const w=window.open('','_blank');if(w){w.document.open();w.document.write(html.replace('</body>','<script>setTimeout(function(){window.print()},500)<\/script></body>'));w.document.close();return}}
   const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);
   const d=f.contentWindow.document;d.open();d.write(html);d.close();
@@ -225,7 +225,7 @@ function toWord(html){const port=/size:\s*A4\s+portrait/.test(html);
     .replace(/<body([^>]*)>/i,'<body$1><div class="WordSection1">').replace(/<\/body>/i,'</div></body>')
     .replace(/<table(?![^>]*\bwidth=)/gi,'<table width="100%"');
   return '﻿'+h}
-function dlChoice(base,html,label){if(typeof trialExpired==='function'&&trialExpired()){toast(lockMsg());return}
+function dlChoice(base,html,label){if(typeof isActivated==='function'&&!isActivated()){toast(TRIAL_MSG);return}
   const old=document.getElementById('dlModal');if(old)old.remove();const m=document.createElement('div');m.id='dlModal';
   m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;display:flex;align-items:center;justify-content:center;padding:14px';
   const pdfOk=OFFLINE;
@@ -427,6 +427,7 @@ function lockMsg(){const s=licState();
 function tryActivate(v){v=(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!v||LIC.blk)return false;
   for(const yi of (needLife()?[1]:[0,1])){const c=licCode(LIC.id,yi);if(v===c.replace('-','')){LIC.code=c;LIC.yi=yi;LIC.moved=false;saveLic();return true}}return false}
 const CONTACT_TEL='07 57 69 67 96';
+const TRIAL_MSG='Téléchargement et impression non disponibles pendant la période d’essai : activez l’application (code d’activation au 07 57 69 67 96, prix unique 5 000 FCFA, paiement uniquement par Wave).';
 /* liste de blocage publiée par le gestionnaire (identifiants chiffrés) */
 const BLOCK_URL='https://raw.githubusercontent.com/pnapas-ci/Remediation/main/blocage.json';
 function blkHash(id){id=(id||'').toUpperCase().replace(/[^A-Z0-9]/g,'');return fnv('BLK|'+LIC_SALT+'|'+id,2166136261).toString(36)+fnv(id+'|BLK|'+LIC_SALT,0x9E3779B9).toString(36)}
@@ -480,7 +481,7 @@ function renderTrial(){
   if(st==='bloque')body=`<b>Licence suspendue.</b> Cette licence (identifiant ${LIC.id}) a été suspendue par le gestionnaire du programme.${keep}`+contactHTML(false);
   else if(st==='renouveler')body=`<b>La licence 2026-2027 a expiré le 31/08/2027.</b> Saisissez le code de renouvellement : l’application sera alors <b>utilisable à vie</b>.${keep}`+actForm('code de renouvellement (licence à vie)');
   else if(st==='essai_fini')body=`<b>La période d’essai de ${TRIAL_DAYS} jours est terminée.</b> La production des documents (remplissage, copie, téléchargement, impression, envoi) est bloquée.${keep}`+actForm(codeLbl());
-  else body=`<b>Version d’essai : il reste ${d} jour${d>1?'s':''} et ${h} heure${h>1?'s':''}</b> (jusqu’au ${end}) : <b>accès complet</b>, téléchargement des documents compris. Les documents produits portent la mention « VERSION D’ESSAI » tant que l’application n’est pas activée. ${needLife()?'Le code de renouvellement rend l’application <b>utilisable à vie</b>.':'Licence 2026-2027 valable jusqu’au 31/08/2027, puis un seul renouvellement, <b>valable à vie</b>.'}`+actForm(codeLbl());
+  else body=`<b>Version d’essai : il reste ${d} jour${d>1?'s':''} et ${h} heure${h>1?'s':''}</b> (jusqu’au ${end}) : toutes les fonctions sont disponibles, <b>sauf le téléchargement et l’impression</b> des documents. Les documents produits portent la mention « VERSION D’ESSAI » tant que l’application n’est pas activée. ${needLife()?'Le code de renouvellement rend l’application <b>utilisable à vie</b>.':'Licence 2026-2027 valable jusqu’au 31/08/2027, puis un seul renouvellement, <b>valable à vie</b>.'}`+actForm(codeLbl());
   box.innerHTML=`<div class="trial ${st==='essai'?'':'exp'}"><div class="ti">${st==='essai'?'⏳':'🔒'}</div><div class="tb">
     ${LIC.moved&&st!=='bloque'?'<div class="moved">Ces données proviennent d’un autre appareil : l’activation n’est valable que sur l’appareil pour lequel le code a été donné. Un nouveau code est nécessaire pour cet appareil.</div>':''}${body}</div></div>`;
 }
@@ -521,7 +522,7 @@ function printWrap(body,portrait,title){const wm=!isActivated();const sig=author
   .trial .act{margin-top:8px;font-size:13.5px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .trial .lid{font-family:monospace;font-size:15px;letter-spacing:1px;background:#fff;padding:1px 6px;border-radius:4px;border:1px solid #d9e0dc}
   .trial .actf{display:inline-flex;gap:6px}.trial .actf input{width:230px;text-transform:uppercase}
-  .trial .tb{min-width:0}body.locked .nodl::before,body.locked [data-ard]::before,body.locked [data-ars]::before{content:"🔒 "}body.locked .nodl,body.locked [data-ard],body.locked [data-ars]{opacity:.65}
+  .trial .tb{min-width:0}body.trialmode .nodl::before,body.trialmode [data-ard]::before,body.trialmode [data-ars]::before{content:"🔒 "}body.trialmode .nodl,body.trialmode [data-ard],body.trialmode [data-ars]{opacity:.65}@media print{body.trialmode>*{display:none!important}body.trialmode::before{content:"Impression non disponible pendant la période d’essai : activez l’application.";display:block;font:16pt Arial;margin:40mm 20mm}}
 body.lockall{overflow:hidden}body.lockall>*:not(#lockOv):not(#toast){filter:blur(3px);pointer-events:none;user-select:none}
 #lockOv{position:fixed;inset:0;z-index:3000;background:rgba(12,28,20,.72);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
 #lockOv .lockcard{background:#fff;color:#14231c;max-width:520px;width:100%;border-radius:16px;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.4);text-align:center;font-size:15px;line-height:1.5}
@@ -540,7 +541,7 @@ body.lockall{overflow:hidden}body.lockall>*:not(#lockOv):not(#toast){filter:blur
   body.locked .lockable{opacity:.5}`;
   document.head.appendChild(st)})();
 
-const NODL_BTNS=['btnDl'];
+const NODL_BTNS=['btnDl','btnPrint'];
 setTimeout(()=>NODL_BTNS.forEach(i=>{const e=document.getElementById(i);if(e)e.classList.add('nodl')}),0);
 const LOCKED_BTNS=['btnFill','btnCopy','btnDl','btnPrint','btnSendFile','btnSendCode'];
 /* ===================== ÉTAT ===================== */
@@ -685,7 +686,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='licIn
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='btnActivate'){if(tryActivate(document.getElementById('licInput').value)){render();renderDoc();toast('Application activée. Merci !')}else toast(LIC.blk?lockMsg():'Code incorrect pour cet identifiant.');return}
   if(LOCKED_BTNS.includes(b.id)&&trialExpired()){renderTrial();window.scrollTo({top:0,behavior:'smooth'});toast(lockMsg());return}
-  if((NODL_BTNS.includes(b.id))&&trialExpired()){toast(lockMsg());return}
+  if((NODL_BTNS.includes(b.id))&&!isActivated()){toast(TRIAL_MSG);return}
   if(b.id==='btnCodes'){const t=document.getElementById('codes').value;const parts=t.split(/\s+/).filter(x=>/^PNAPAS1Z?:/.test(x));
     if(!parts.length){toast('Aucun code reconnu');return}importTexts(parts).then(()=>{document.getElementById('codes').value=''});return}
   if(b.dataset.del){if(b.dataset.arm){delete D.classes[b.dataset.del];render();if(FILLED)renderDoc();toast('Classe retirée');return}
