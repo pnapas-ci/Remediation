@@ -289,7 +289,7 @@ function heroInit(){
 }
 function heroChips(extra){
   const el=document.getElementById('hChips');if(!el)return;let st='essai';try{st=licState()}catch(e){}
-  let lic='';try{if(st==='actif')lic='<b class="ok">✅ Licence activée</b>';else if(st==='essai'){const left=Math.max(0,Math.ceil((TRIAL_DAYS*DAYMS-elapsed())/DAYMS));lic=`<b class="warn">⏳ Essai : ${left} jour${left>1?'s':''} restant${left>1?'s':''}</b>`}else lic=st==='bloque'?'<b class="bad">⛔ Licence suspendue</b>':'<b class="bad">🔒 Activation requise</b>'}catch(e){}
+  let lic='';try{if(st==='actif')lic=(typeof codeAct==='function'&&!codeAct())?'<b class="ok">🎁 Accès libre jusqu’au '+openEnd()+'</b>':'<b class="ok">✅ Licence activée</b>';else if(st==='essai'){const left=Math.max(0,Math.ceil((TRIAL_DAYS*DAYMS-elapsed())/DAYMS));lic=`<b class="warn">⏳ Essai : ${left} jour${left>1?'s':''} restant${left>1?'s':''}</b>`}else lic=st==='bloque'?'<b class="bad">⛔ Licence suspendue</b>':'<b class="bad">🔒 Activation requise</b>'}catch(e){}
   let y='';try{y=SCHOOL_YEAR()}catch(e){y='2026-2027'}
   el.innerHTML=`<b>Année scolaire ${y}</b>`+(extra||[]).filter(Boolean).map(x=>`<b>${esc(x)}</b>`).join('')+lic;
 }
@@ -408,7 +408,11 @@ function periodIdx(){const t=nowT();return t<=YEARS[0].end?0:t<=YEARS[1].end?1:2
 const codeOk=()=>!!LIC.code&&LIC.yi!=null&&LIC.code===licCode(LIC.id,LIC.yi)&&sameDevice(LIC.fp);
 /* licence : code 2026-2027 valable jusqu’au 31/08/2027 ; ensuite un seul renouvellement, valable à vie (code de renouvellement) */
 const END0=YEARS[0].end;const isLife=()=>codeOk()&&LIC.yi===1;
-const isActivated=()=>codeOk()&&(LIC.yi===1||nowT()<=END0);
+const codeAct=()=>codeOk()&&(LIC.yi===1||nowT()<=END0);
+/* accès libre accordé à tous les appareils par le gestionnaire, jusqu’à une date donnée (liste publiée) */
+const openAcc=()=>!!LIC.ou&&nowT()<Date.parse(LIC.ou);
+const openEnd=()=>new Date(Date.parse(LIC.ou)).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const isActivated=()=>codeAct()||openAcc();
 const elapsed=()=>nowT()-LIC.start;
 function licState(){if(LIC.blk)return 'bloque';if(isActivated())return 'actif';if(codeOk()&&LIC.yi===0)return 'renouveler';if(elapsed()<TRIAL_DAYS*DAYMS)return 'essai';return 'essai_fini'}
 const needLife=()=>nowT()>END0; /* après le 31/08/2027 : seul le code de renouvellement (à vie) est accepté */
@@ -431,8 +435,9 @@ function actHash(id,yi){id=(id||'').toUpperCase().replace(/[^A-Z0-9]/g,'');retur
 function checkBlock(manual){try{if(navigator.onLine===false||typeof fetch!=='function'){if(manual)manual('Pas de connexion Internet : connectez-vous puis réessayez.');return}
   fetch(BLOCK_URL+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!Array.isArray(j.h)){if(manual)manual('Vérification impossible pour le moment : réessayez plus tard.');return}
     const b=j.h.includes(blkHash(LIC.id))?1:0;if(b!==(LIC.blk?1:0)){LIC.blk=b;saveLic();location.reload();return}
-    if(!b&&Array.isArray(j.a)){for(const yi of [1,0]){if(isActivated()&&(LIC.yi===1||yi===0))break;if(j.a.includes(actHash(LIC.id,yi))&&tryActivate(licCode(LIC.id,yi))){LIC.ra=1;saveLic();try{sessionStorage.setItem('pnapas-ra','1')}catch(e){}location.reload();return}}}
-    if(manual)manual(isActivated()?'Cet appareil est déjà activé.':'Aucune activation à distance n’est encore publiée pour l’identifiant '+LIC.id+'. Après votre paiement par Wave, communiquez cet identifiant au '+CONTACT_TEL+', puis réessayez.')}).catch(()=>{if(manual)manual('Vérification impossible (réseau) : réessayez plus tard.')})}catch(e){}}
+    const ou=typeof j.ou==='string'&&!isNaN(Date.parse(j.ou))?j.ou:'';if(ou!==(LIC.ou||'')){const was=licState();LIC.ou=ou;saveLic();if(licState()!==was){location.reload();return}try{renderTrial()}catch(e){}}
+    if(!b&&Array.isArray(j.a)){for(const yi of [1,0]){if(codeAct()&&(LIC.yi===1||yi===0))break;if(j.a.includes(actHash(LIC.id,yi))&&tryActivate(licCode(LIC.id,yi))){LIC.ra=1;saveLic();try{sessionStorage.setItem('pnapas-ra','1')}catch(e){}location.reload();return}}}
+    if(manual)manual(codeAct()?'Cet appareil est déjà activé.':'Aucune activation à distance n’est encore publiée pour l’identifiant '+LIC.id+'. Après votre paiement par Wave, communiquez cet identifiant au '+CONTACT_TEL+', puis réessayez.')}).catch(()=>{if(manual)manual('Vérification impossible (réseau) : réessayez plus tard.')})}catch(e){}}
 setTimeout(()=>checkBlock(),1500);setInterval(()=>checkBlock(),6*3600000);window.addEventListener("online",()=>checkBlock());
 function contactHTML(full){return `<div class="contact">📞 <b>Renseignements${full?' et paiement du code d’activation':''} : <a href="tel:+2250757696796">${CONTACT_TEL}</a></b>${full?' – <b class="price">prix unique : 5 000 FCFA</b> <b class="wave">paiement uniquement par Wave</b>':''}</div>`}
 function actForm(lbl){return `<div class="act">Identifiant de cet appareil : <b class="lid">${LIC.id}</b> – communiquez-le pour obtenir votre ${lbl}.
@@ -467,6 +472,7 @@ function renderTrial(){
   document.body.classList.toggle('trialmode',!act);document.body.classList.toggle('locked',trialExpired());
   if(typeof LIC_YEAR_HOOK==='function')LIC_YEAR_HOOK(SCHOOL_YEAR());
   document.querySelectorAll('[data-k="annee"]').forEach(el=>{el.value=SCHOOL_YEAR();el.readOnly=true;el.title='Année scolaire en cours (calculée automatiquement)'});
+  if(act&&!codeAct()){box.innerHTML=`<div class="trial ok"><div class="ti">🎁</div><div class="tb"><b>Accès libre accordé par le gestionnaire du programme jusqu’au ${openEnd()}</b> : toutes les fonctions sont disponibles, sans mention « VERSION D’ESSAI ». Après cette date, l’application aura besoin d’un ${codeLbl()}.`+actForm(codeLbl())+`</div></div>`;return}
   if(act){const life=isLife();box.innerHTML=`<div class="trial ok"><div class="ti">✅</div><div class="tb">${life?'<b>Licence activée – utilisable à vie</b> sur cet appareil (renouvellement effectué).':'<b>Licence 2026-2027 activée</b> sur cet appareil, valable jusqu’au 31/08/2027. À partir du 1er septembre 2027 : un seul renouvellement, <b>valable à vie</b>.'} Année scolaire en cours : ${SCHOOL_YEAR()}.${contactHTML(false)}</div></div>`;return}
   const left=Math.max(0,TRIAL_DAYS*DAYMS-elapsed());const d=Math.floor(left/DAYMS),h=Math.floor((left%DAYMS)/3600000);
   const end=trialEnd().toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -475,7 +481,7 @@ function renderTrial(){
   if(st==='bloque')body=`<b>Licence suspendue.</b> Cette licence (identifiant ${LIC.id}) a été suspendue par le gestionnaire du programme.${keep}`+contactHTML(false);
   else if(st==='renouveler')body=`<b>La licence 2026-2027 a expiré le 31/08/2027.</b> Saisissez le code de renouvellement : l’application sera alors <b>utilisable à vie</b>.${keep}`+actForm('code de renouvellement (licence à vie)');
   else if(st==='essai_fini')body=`<b>La période d’essai de ${TRIAL_DAYS} jours est terminée.</b> La production des documents (remplissage, copie, téléchargement, impression, envoi) est bloquée.${keep}`+actForm(codeLbl());
-  else body=`<b>Version d’essai : il reste ${d} jour${d>1?'s':''} et ${h} heure${h>1?'s':''}</b> (jusqu’au ${end}). Les documents produits portent la mention « VERSION D’ESSAI » tant que l’application n’est pas activée. ${needLife()?'Le code de renouvellement rend l’application <b>utilisable à vie</b>.':'Licence 2026-2027 valable jusqu’au 31/08/2027, puis un seul renouvellement, <b>valable à vie</b>.'}`+actForm(codeLbl());
+  else body=`<b>Version d’essai : il reste ${d} jour${d>1?'s':''} et ${h} heure${h>1?'s':''}</b> (jusqu’au ${end}) : <b>accès complet</b>, téléchargement des documents compris. Les documents produits portent la mention « VERSION D’ESSAI » tant que l’application n’est pas activée. ${needLife()?'Le code de renouvellement rend l’application <b>utilisable à vie</b>.':'Licence 2026-2027 valable jusqu’au 31/08/2027, puis un seul renouvellement, <b>valable à vie</b>.'}`+actForm(codeLbl());
   box.innerHTML=`<div class="trial ${st==='essai'?'':'exp'}"><div class="ti">${st==='essai'?'⏳':'🔒'}</div><div class="tb">
     ${LIC.moved&&st!=='bloque'?'<div class="moved">Ces données proviennent d’un autre appareil : l’activation n’est valable que sur l’appareil pour lequel le code a été donné. Un nouveau code est nécessaire pour cet appareil.</div>':''}${body}</div></div>`;
 }
@@ -516,7 +522,7 @@ function printWrap(body,portrait,title){const wm=!isActivated();const sig=author
   .trial .act{margin-top:8px;font-size:13.5px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .trial .lid{font-family:monospace;font-size:15px;letter-spacing:1px;background:#fff;padding:1px 6px;border-radius:4px;border:1px solid #d9e0dc}
   .trial .actf{display:inline-flex;gap:6px}.trial .actf input{width:230px;text-transform:uppercase}
-  .trial .tb{min-width:0}body.trialmode .nodl::before,body.trialmode [data-ard]::before,body.trialmode [data-ars]::before{content:"🔒 "}body.trialmode .nodl,body.trialmode [data-ard],body.trialmode [data-ars]{opacity:.65}
+  .trial .tb{min-width:0}body.locked .nodl::before,body.locked [data-ard]::before,body.locked [data-ars]::before{content:"🔒 "}body.locked .nodl,body.locked [data-ard],body.locked [data-ars]{opacity:.65}
 body.lockall{overflow:hidden}body.lockall>*:not(#lockOv):not(#toast){filter:blur(3px);pointer-events:none;user-select:none}
 #lockOv{position:fixed;inset:0;z-index:3000;background:rgba(12,28,20,.72);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
 #lockOv .lockcard{background:#fff;color:#14231c;max-width:520px;width:100%;border-radius:16px;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.4);text-align:center;font-size:15px;line-height:1.5}
@@ -680,7 +686,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='licIn
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='btnActivate'){if(tryActivate(document.getElementById('licInput').value)){render();renderDoc();toast('Application activée. Merci !')}else toast(LIC.blk?lockMsg():'Code incorrect pour cet identifiant.');return}
   if(LOCKED_BTNS.includes(b.id)&&trialExpired()){renderTrial();window.scrollTo({top:0,behavior:'smooth'});toast(lockMsg());return}
-  if((NODL_BTNS.includes(b.id))&&!isActivated()){toast('Téléchargement non disponible pendant la période d’essai : activez l’application (code d’activation au 07 57 69 67 96, prix unique 5 000 FCFA, paiement uniquement par Wave).');return}
+  if((NODL_BTNS.includes(b.id))&&trialExpired()){toast(lockMsg());return}
   if(b.id==='btnCodes'){const t=document.getElementById('codes').value;const parts=t.split(/\s+/).filter(x=>/^PNAPAS1Z?:/.test(x));
     if(!parts.length){toast('Aucun code reconnu');return}importTexts(parts).then(()=>{document.getElementById('codes').value=''});return}
   if(b.dataset.del){if(b.dataset.arm){delete D.classes[b.dataset.del];render();if(FILLED)renderDoc();toast('Classe retirée');return}
