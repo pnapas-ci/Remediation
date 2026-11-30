@@ -444,7 +444,7 @@ const codeOk=()=>!!LIC.code&&LIC.yi!=null&&LIC.code===licCode(LIC.id,LIC.yi)&&sa
 const END0=YEARS[0].end;const isLife=()=>codeOk()&&LIC.yi===1;
 const codeAct=()=>codeOk()&&(LIC.yi===1||nowT()<=END0);
 /* accès libre accordé à tous les appareils par le gestionnaire, jusqu’à une date donnée (liste publiée) */
-const openAcc=()=>!!LIC.ou&&nowT()<Date.parse(LIC.ou);
+const openAcc=()=>false; /* aucun accès sans code d’activation après la période d’essai */
 const openEnd=()=>new Date(Date.parse(LIC.ou)).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const isActivated=()=>codeAct()||openAcc();
 const elapsed=()=>nowT()-LIC.start;
@@ -469,7 +469,6 @@ function actHash(id,yi){id=(id||'').toUpperCase().replace(/[^A-Z0-9]/g,'');retur
 function checkBlock(manual){try{if(navigator.onLine===false||typeof fetch!=='function'){if(manual)manual('Pas de connexion Internet : connectez-vous puis réessayez.');return}
   fetch(BLOCK_URL+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!Array.isArray(j.h)){if(manual)manual('Vérification impossible pour le moment : réessayez plus tard.');return}
     const b=j.h.includes(blkHash(LIC.id))?1:0;if(b!==(LIC.blk?1:0)){LIC.blk=b;saveLic();location.reload();return}
-    const ou=typeof j.ou==='string'&&!isNaN(Date.parse(j.ou))?j.ou:'';if(ou!==(LIC.ou||'')){const was=licState();LIC.ou=ou;saveLic();if(licState()!==was){location.reload();return}try{renderTrial()}catch(e){}}
     if(!b&&Array.isArray(j.a)){for(const yi of [1,0]){if(codeAct()&&(LIC.yi===1||yi===0))break;if(j.a.includes(actHash(LIC.id,yi))&&tryActivate(licCode(LIC.id,yi))){LIC.ra=1;saveLic();try{sessionStorage.setItem('pnapas-ra','1')}catch(e){}location.reload();return}}}
     if(manual)manual(codeAct()?'Cet appareil est déjà activé.':'Aucune activation à distance n’est encore publiée pour l’identifiant '+LIC.id+'. Après votre paiement par Wave, communiquez cet identifiant au '+CONTACT_TEL+', puis réessayez.')}).catch(()=>{if(manual)manual('Vérification impossible (réseau) : réessayez plus tard.')})}catch(e){}}
 setTimeout(()=>checkBlock(),1500);setInterval(()=>checkBlock(),6*3600000);window.addEventListener("online",()=>checkBlock());
