@@ -1444,6 +1444,14 @@ function renderLevels(){
   renderGrpList();
 }
 /* ===== Classe homogène : liste des apprenants du groupe tenu dans la discipline choisie ===== */
+function grpListDoc(dk){const g=HG(dk),D=DISC[dk],N=LVN(dk),gl=D.LV.filter(x=>gOf(dk,x)===g),tk=curT(),fo=dk==='math'?'om':'ol';
+  const L=S.eleves.filter(e=>inGrp(e,dk));const C=B+'text-align:center;',H=B+'background:#e8e8e8;font-weight:bold;text-align:center;';
+  const nG=L.filter(e=>e.sexe==='G').length,nF=L.filter(e=>e.sexe==='F').length;
+  const rows=L.map((e,j)=>{const b=baseOf(e,dk).lvl,c=curLevel(e,dk);return `<tr><td style="${C}">${j+1}</td><td style="${B}">${esc(e.nom||'')}</td><td style="${C}">${esc(e.sexe||'')}</td><td style="${B}">${esc(e.orig||e.co||'Classe de l’enseignant(e)')}</td><td style="${B}">${b?N[b]:''}</td><td style="${B}">${c?N[c]:''}</td><td style="${C}">${esc((e.t[tk]||{})[fo]||'')}</td></tr>`}).join('');
+  const eff=`<table style="border-collapse:collapse;margin-top:10px;font-family:Arial"><tr>${gl.map(x=>`<td style="${H}">${x.n}</td>`).join('')}<td style="${H}">Garçons</td><td style="${H}">Filles</td><td style="${H}">Total</td></tr><tr>${gl.map(x=>`<td style="${C}">${L.filter(e=>curLevel(e,dk)===x.k).length}</td>`).join('')}<td style="${C}">${nG}</td><td style="${C}">${nF}</td><td style="${C}"><b>${L.length}</b></td></tr></table>`;
+  return wrapDoc(docHead('Liste des apprenants du groupe de niveau – '+(dk==='math'?'Mathématiques':'Lecture'),'Classe homogène – <b>'+esc(GNAME(dk,g))+'</b>'+(S.tests[tk]&&S.tests[tk].date?' – Test ASER '+esc(TNAME[tk].toLowerCase())+' du '+new Date(S.tests[tk].date+'T12:00:00').toLocaleDateString('fr-FR'):''))+
+   `<table style="width:100%;border-collapse:collapse;font-family:Arial"><tr><td style="${H}white-space:nowrap;width:32px">N°</td><td style="${H}">Nom et prénoms</td><td style="${H}">Sexe</td><td style="${H}">Classe d’origine</td><td style="${H}">Niveau au test ASER</td><td style="${H}">Niveau actuel</td><td style="${H}">N° outil</td></tr>${rows}</table>`+
+   `<p style="margin:12px 0 0;font-weight:bold">Effectifs du groupe</p>`+eff+signBlock())}
 let GA=null;
 function inGrp(e,dk){if(!HG(dk))return false;const x=DISC[dk].LV.find(y=>y.k===curLevel(e,dk));return !!(x&&gOf(dk,x)===HG(dk))}
 function renderGrpList(){const box=document.getElementById('grpList');if(!box)return;const dk=cur();
@@ -1469,7 +1477,9 @@ function renderGrpList(){const box=document.getElementById('grpList');if(!box)re
    <div class="effs">${gl.map(x=>{const n=L.filter(o=>curLevel(o.e,dk)===x.k).length;return `<span>${x.n} : <b>${n}</b></span>`}).join('')}<span>Total : <b>${L.length}</b> (${nG} G, ${nF} F)</span></div>
    ${L.length?`<div class="tblwrap"><table class="eltab"><thead><tr><th>N°</th><th>Nom et prénoms</th><th>Sexe</th><th>Classe d’origine</th><th>Niveau au test ASER</th><th>Niveau actuel</th><th>N° outil</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint" style="margin:0">Aucun apprenant de ce groupe pour le moment.</p>'}
    <p class="hint" style="margin:8px 0 0">Les apprenants de votre classe (et ceux importés des autres classes, section 2) dont le niveau correspond à ce groupe s’ajoutent <b>automatiquement</b>.${autres?` ${autres} apprenant(s) de la liste ont un niveau d’un autre groupe : ils n’y figurent pas.`:''}</p>
-   ${GA&&GA.dk===dk?form:`<button id="btnGA" style="margin-top:8px">➕ Ajouter un apprenant venant d’une autre classe</button>`}</div>`}
+   <div class="toolbar" style="margin:8px 0 0;flex-wrap:wrap">${GA&&GA.dk===dk?'':`<button id="btnGA">➕ Ajouter un apprenant venant d’une autre classe</button>`}${L.length?`<button id="btnGLdoc" title="Liste du groupe à remettre au directeur">📤 Liste du groupe pour le directeur (Word ou PDF)</button>`:''}<label class="filebtn" title="Liste saisie hors de l’application : nom, sexe, classe, niveau au test ASER, n° d’outil">📄 Importer une liste déjà saisie (Excel, Word, CSV)<input type="file" id="grpFile" accept=".xlsx,.xlsm,.docx,.csv,.txt,.html,.htm,.xls,.doc" hidden></label></div>
+   <p class="hint" style="margin:6px 0 0">Liste préparée hors de l’application (Excel, Word ou CSV) : une ligne par apprenant avec au moins le <b>nom</b> et le <b>niveau au test ASER</b> ; si possible le sexe, la classe d’origine et le n° d’outil. Seuls les apprenants du niveau de votre groupe sont ajoutés.</p>
+   ${GA&&GA.dk===dk?form:''}</div>`}
 
 /* =====================================================================
    RENDU : PROGRESSION
@@ -1810,6 +1820,7 @@ document.addEventListener('change',e=>{
   if(el.id==='importFile'){importClasses(el.files[0]);el.value='';return}
   if(el.id==='aserImport'){aserImport(el.files);setTimeout(()=>{el.value=''},500);return}
   if(el.id==='ficheFile'){ficheImport(el.files[0]);setTimeout(()=>{el.value=''},500);return}
+  if(el.id==='grpFile'){ficheImport(el.files[0],cur());setTimeout(()=>{el.value=''},500);return}
   if(el.dataset.k){const _old=S[el.dataset.k];S[el.dataset.k]=el.value;if(el.dataset.k==='mer'){applyAlternation('math');applyAlternation('lect')}
     if(el.dataset.k==='homGrpM'||el.dataset.k==='homGrpL'){if(idLocked()&&!confirm('Changer le groupe de niveau tenu en '+(el.dataset.k==='homGrpM'?'mathématiques':'lecture')+' ?\n\nLes apprenants venus d’autres classes qui ne font partie d’aucun de vos groupes seront retirés de la liste ; ceux de votre classe sont conservés. Les apprenants du nouveau groupe s’affichent automatiquement.')){S[el.dataset.k]=_old;renderAll();return}const dk=el.dataset.k==='homGrpM'?'math':'lect';if(!S.homGrpM&&!S.homGrpL){S[el.dataset.k==='homGrpM'?'homGrpL':'homGrpM']='g1'}
       /* on retire de la discipline les apprenants qui n’appartiennent plus à aucun des groupes tenus */
@@ -1851,6 +1862,7 @@ document.addEventListener('click',e=>{
   if(b.id==='btnNAcancel'){NA=null;renderEleves();return}
   if(b.id==='btnGA'){GA={dk:cur(),nom:'',sexe:'',co:'',ec:'',lv:'',ol:''};renderGrpList();const n=document.querySelector('[data-ga=nom]');if(n)n.focus();return}
   if(b.id==='btnGAcancel'){GA=null;renderGrpList();return}
+  if(b.id==='btnGLdoc'){const dk=cur();dlChoice('liste-groupe-'+(dk==='math'?'mathematiques':'lecture')+'-groupe-'+String(HG(dk)).replace('g',''),printWrap(grpListDoc(dk),true,'Liste du groupe de niveau'),'Liste des apprenants du groupe');return}
   if(b.id==='btnGAsave'){if(!GA||!UP(GA.nom)||!GA.lv){toast('Saisissez au moins le nom et le niveau au test ASER');return}
     const dk=GA.dk,e=newEleve(UP(GA.nom));e.sexe=GA.sexe;e.co=GA.co;e.orig=[GA.co,UP(GA.ec||'')].filter(Boolean).join(' – ')||'Autre classe';e.hd=[dk];e.man=1;
     const tk=curT();e.t[tk][dk==='math'?'m':'l']=GA.lv;if(GA.ol)e.t[tk][dk==='math'?'om':'ol']=GA.ol;
@@ -2242,7 +2254,7 @@ function detect(T,force){const R=T.rows;let nr=force!=null?force:R.findIndex(r=>
   const H=[];for(let r=top;r<ds;r++){const row=R[r]||[];let last='';const filled=[];for(let c=0;c<W;c++){let v=row[c]||'';if(!v&&r<ds-1&&c>nc)v=last;else if(v)last=v;filled[c]=v}H.push(filled)}
   const heads=[];for(let c=0;c<W;c++){const parts=[];H.forEach(h=>{const v=h[c];if(v&&parts[parts.length-1]!==v)parts.push(v)});heads.push(parts.join(' › '))}
   const roles=heads.map((h0,c)=>{const h=nrm(h0);if(c===nc)return 'nom';if(!h)return '';
-    if(/arriv/.test(h))return 'arr';const t=testOf(h)||'*';const d=discOf(h);
+    if(/arriv/.test(h))return 'arr';if(/classe|origine/.test(h)&&!/niveau/.test(h))return 'co';if(/ecole|etablissement/.test(h))return 'ec';const t=testOf(h)||'*';const d=discOf(h)||(FI.grp||'');
     if(/^sexe$|sexe$/.test(h)&&!/\b(g|f|garcon|fille)\b/.test(h.replace(/sexe/,'')))return 'sexe';
     if(/sexe|garcon|fille|^g$|^f$|› g$|› f$/.test(h)){if(/(\bf\b|fille)$/.test(h))return 'sexF';if(/(\bg\b|garcon)$/.test(h))return 'sexG';return 'sexe'}
     if(/outil/.test(h))return (d||'lect')==='math'?t+'.om':t+'.ol';
@@ -2251,7 +2263,7 @@ function detect(T,force){const R=T.rows;let nr=force!=null?force:R.findIndex(r=>
     if(/niveau|lecture|francais|math/.test(h)&&d)return t+'.'+(d==='math'?'m':'l');
     if(/^n°|^num|^no$|^n$/.test(h))return '';return ''});
   return {top,nr,ds,nc,heads,roles}}
-const ROLE_OPTS=()=>{const o=[['','— ignorer —'],['nom','Nom et prénoms'],['sexe','Sexe (G/F écrit dans la case)'],['sexG','Sexe : case « G »'],['sexF','Sexe : case « F »'],['arr','Arrivé après le début (1)']];
+const ROLE_OPTS=()=>{const o=[['','— ignorer —'],['nom','Nom et prénoms'],['sexe','Sexe (G/F écrit dans la case)'],['sexG','Sexe : case « G »'],['sexF','Sexe : case « F »'],['arr','Arrivé après le début (1)'],['co','Classe d’origine'],['ec','École d’origine']];
   ['*',...TKEYS].forEach(t=>{const tn=t==='*'?'test choisi':TNAME[t];
     o.push([t+'.l','Lecture – niveau écrit en toutes lettres ('+tn+')'],[t+'.m','Maths – niveau écrit en toutes lettres ('+tn+')'],[t+'.ol','Lecture – N° outil ('+tn+')'],[t+'.om','Maths – N° outil ('+tn+')'],[t+'.v','Vérifié par un mentor ('+tn+')']);
     DISC.lect.LV.forEach(x=>o.push([t+'.l='+x.k,'Case Lecture « '+x.n+' » ('+tn+')']));DISC.math.LV.forEach(x=>o.push([t+'.m='+x.k,'Case Maths « '+x.n+' » ('+tn+')']))});return o};
@@ -2259,11 +2271,12 @@ const mark=v=>{v=nrm(v);return !!v&&!/^(0|non|n|-|—|\.)$/.test(v)};
 function parseRows(){const T=FI.tables[FI.ti],R=T.rows,roles=FI.roles,tsel=FI.test;const out=[];
   for(let r=FI.ds;r<R.length;r++){const row=R[r]||[];const ni=roles.indexOf('nom');const nom=UP((row[ni]||'').trim());
     if(!nom||/^total|^effectif|^nombre/.test(nrm(nom))||/^\d+([.,]\d+)?$/.test(nom))continue;
-    const e={nom,sexe:'',arr:'',t:{}};TKEYS.forEach(k=>e.t[k]={});
+    const e={nom,sexe:'',arr:'',co:'',ec:'',t:{}};TKEYS.forEach(k=>e.t[k]={});
     roles.forEach((ro,c)=>{if(!ro||ro==='nom')return;const v=String(row[c]||'').trim();if(!v)return;
       if(ro==='sexe'){const s=nrm(v);e.sexe=/^(f|fille|feminin)/.test(s)?'F':/^(g|m|garcon|masculin)/.test(s)?'G':e.sexe;return}
       if(ro==='sexG'){if(mark(v))e.sexe='G';return}if(ro==='sexF'){if(mark(v))e.sexe='F';return}
       if(ro==='arr'){if(mark(v))e.arr='1';return}
+      if(ro==='co'){const m=/\b(CP1|CP2|CE1|CE2|CM1|CM2)\b/i.exec(v.replace(/\s+/g,''));e.co=m?m[1].toUpperCase():UP(v);return}if(ro==='ec'){e.ec=UP(v);return}
       let [t,f]=ro.split('.');if(t==='*')t=tsel;const tt=e.t[t];
       if(f.includes('=')){const [d,k]=f.split('=');if(mark(v))tt[d]=k;return}
       if(f==='l'||f==='m'){const k=findLevel(f==='m'?'math':'lect',v)||findLevel(f==='m'?'math':'lect',v.replace(/s$/,''));if(k)tt[f]=k;return}
@@ -2275,7 +2288,10 @@ function fiHTML(){const T=FI.tables[FI.ti];const P=parseRows();const opts=ROLE_O
   const N=dk=>Object.fromEntries(DISC[dk].LV.map(x=>[x.k,x.n]));const NL=N('lect'),NM=N('math');
   const has=t=>P.some(e=>e.t[t].l||e.t[t].m);
   const cols=FI.heads.map((h,c)=>({h,c})).filter(x=>x.h||FI.roles[x.c]);
-  return `<div class="box" role="dialog" aria-modal="true" style="max-width:860px"><h3>📄 Importer une fiche de résultats ASER</h3>
+  const gk=FI.grp,gIn=e=>{if(!gk)return true;const k=e.t[FI.test][gk==='math'?'m':'l']||TKEYS.map(t=>e.t[t][gk==='math'?'m':'l']).filter(Boolean).pop();const x=DISC[gk].LV.find(y=>y.k===k);return !!(x&&gOf(gk,x)===HG(gk))};
+  const nIn=P.filter(gIn).length;
+  return `<div class="box" role="dialog" aria-modal="true" style="max-width:860px"><h3>📄 ${gk?'Importer une liste d’apprenants dans votre groupe':'Importer une fiche de résultats ASER'}</h3>
+   ${gk?`<p class="hint" style="margin:0 0 8px;background:#eaf6ef;border:1px solid #bfe0cc;border-radius:8px;padding:6px 10px">Groupe : <b>${esc(GNAME(gk,HG(gk)))}</b> (${gk==='math'?'mathématiques':'lecture'}). Seuls les apprenants dont le <b>niveau correspond à votre groupe</b> sont ajoutés ; la colonne « Classe » (si elle existe) donne leur classe d’origine.</p>`:''}
    <p class="hint" style="margin:0 0 8px">Fichier : <b>${esc(FI.file)}</b>${FI.tables.length>1?` – <select id="fiT" style="width:auto">${FI.tables.map((t,i)=>`<option value="${i}" ${i===FI.ti?'selected':''}>${esc(t.name)} (${t.rows.length} lignes)</option>`).join('')}</select>`:''}</p>
    <div class="grid g4" style="margin-bottom:8px"><label class="f">Ligne du titre « Nom »<input type="number" id="fiNr" min="1" value="${FI.nr+1}"></label><label class="f">Première ligne d’élève<input type="number" id="fiDs" min="1" value="${FI.ds+1}"></label>
     <label class="f">Test ASER (colonnes sans test indiqué)<select id="fiTest">${TKEYS.map(k=>`<option value="${k}" ${FI.test===k?'selected':''}>${TNAME[k]}</option>`).join('')}</select></label>
@@ -2283,11 +2299,11 @@ function fiHTML(){const T=FI.tables[FI.ti];const P=parseRows();const opts=ROLE_O
    <details ${FI.open?'open':''} id="fiCols"><summary><b>Colonnes reconnues</b> (${FI.roles.filter(Boolean).length} sur ${cols.length}) – vérifiez et corrigez si besoin</summary>
     <div style="max-height:260px;overflow:auto;margin-top:6px"><table class="tbl" style="font-size:12px"><tr><th>Colonne du fichier</th><th>Correspond à</th></tr>
     ${cols.map(({h,c})=>`<tr><td>${esc(h||'(colonne '+(c+1)+')')}</td><td><select data-fic="${c}" style="font-size:12px">${opts.map(([v,l])=>`<option value="${v}" ${FI.roles[c]===v?'selected':''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</table></div></details>
-   <p style="margin:10px 0 4px"><b>${P.length} apprenant(s) trouvé(s)</b> – aperçu :</p>
-   <div style="max-height:220px;overflow:auto"><table class="tbl" style="font-size:12px"><tr><th>Nom et prénoms</th><th>Sexe</th>${TKEYS.filter(has).map(t=>`<th>${TNAME[t]} : lecture</th><th>${TNAME[t]} : maths</th>`).join('')}</tr>
-    ${P.slice(0,12).map(e=>`<tr><td>${esc(e.nom)}</td><td>${e.sexe}</td>${TKEYS.filter(has).map(t=>`<td>${NL[e.t[t].l]||'<span style="color:#b3261e">—</span>'}${e.t[t].ol?' (outil '+e.t[t].ol+')':''}</td><td>${NM[e.t[t].m]||'<span style="color:#b3261e">—</span>'}${e.t[t].om?' (outil '+e.t[t].om+')':''}</td>`).join('')}</tr>`).join('')}${P.length>12?`<tr><td colspan="9">… et ${P.length-12} autre(s)</td></tr>`:''}</table></div>
+   <p style="margin:10px 0 4px"><b>${P.length} apprenant(s) trouvé(s)</b>${gk?` dont <b>${nIn}</b> du niveau de votre groupe`:''} – aperçu :</p>
+   <div style="max-height:220px;overflow:auto"><table class="tbl" style="font-size:12px"><tr><th>Nom et prénoms</th><th>Sexe</th>${gk?'<th>Classe</th><th>Dans le groupe</th>':''}${TKEYS.filter(has).map(t=>`<th>${TNAME[t]} : lecture</th><th>${TNAME[t]} : maths</th>`).join('')}</tr>
+    ${P.slice(0,12).map(e=>`<tr><td>${esc(e.nom)}</td><td>${e.sexe}</td>${gk?`<td>${esc(e.co||'—')}</td><td>${gIn(e)?'✔':'<span style="color:#b3261e">✗ autre niveau</span>'}</td>`:''}${TKEYS.filter(has).map(t=>`<td>${NL[e.t[t].l]||'<span style="color:#b3261e">—</span>'}${e.t[t].ol?' (outil '+e.t[t].ol+')':''}</td><td>${NM[e.t[t].m]||'<span style="color:#b3261e">—</span>'}${e.t[t].om?' (outil '+e.t[t].om+')':''}</td>`).join('')}</tr>`).join('')}${P.length>12?`<tr><td colspan="9">… et ${P.length-12} autre(s)</td></tr>`:''}</table></div>
    ${!TKEYS.some(has)?'<p class="warn" style="margin-top:8px">Aucun niveau reconnu : ouvrez « Colonnes reconnues » et indiquez à quoi correspondent les colonnes de niveau.</p>':''}
-   <div class="toolbar" style="margin-top:12px"><button class="primary" id="fiOk" ${P.length?'':'disabled'}>Importer ${P.length} apprenant(s)</button><button id="fiCancel">Annuler</button></div></div>`}
+   <div class="toolbar" style="margin-top:12px"><button class="primary" id="fiOk" ${(gk?nIn:P.length)?'':'disabled'}>Importer ${gk?nIn:P.length} apprenant(s)</button><button id="fiCancel">Annuler</button></div></div>`}
 function fiRender(){let m=document.getElementById('fiModal');if(!m){m=document.createElement('div');m.className='gm';m.id='fiModal';document.body.appendChild(m);
     m.addEventListener('change',ev=>{const el=ev.target;
       if(el.id==='fiT'){FI.ti=+el.value;fiDetect()}
@@ -2301,7 +2317,7 @@ function fiRender(){let m=document.getElementById('fiModal');if(!m){m=document.c
   m.innerHTML=fiHTML()}
 function detectAt(nr){return detect(FI.tables[FI.ti],nr)}
 function fiDetect(){const d=detect(FI.tables[FI.ti]);Object.assign(FI,d)}
-async function ficheImport(file){if(!file)return;
+async function ficheImport(file,grp){if(!file)return;FI.grp=grp||'';
   try{const tables=(await readAny(file)).filter(t=>t.rows.length>1);
     if(!tables.length){toast('Aucun tableau trouvé dans ce fichier');return}
     Object.assign(FI,{file:file.name,tables,ti:0,test:curT(),mode:'upd',open:false});
@@ -2309,15 +2325,17 @@ async function ficheImport(file){if(!file)return;
     if(!FI.roles.includes('nom')||FI.roles.filter(Boolean).length<3)FI.open=true;
     fiRender()}
   catch(e){toast(String(e.message)==='ancien'?'Ancien format (.xls/.doc) : enregistrez le fichier au format .xlsx, .docx ou .csv, puis réessayez.':'Fichier illisible : utilisez un fichier Excel (.xlsx), Word (.docx) ou CSV.')}}
-function fiApply(){const P=parseRows();let add=0,upd=0;const by=new Map(S.eleves.map(e=>[UP(e.nom),e]));
-  P.forEach(p=>{let e=FI.mode==='upd'?by.get(p.nom):null;if(e)upd++;else{e=newEleve(p.nom);S.eleves.push(e);by.set(p.nom,e);add++}
+function fiApply(){const P0=parseRows();let add=0,upd=0,out=0;const by=new Map(S.eleves.map(e=>[UP(e.nom),e]));const gk=FI.grp;
+  const P=gk?P0.filter(p=>{const k=p.t[FI.test][gk==='math'?'m':'l']||TKEYS.map(t=>p.t[t][gk==='math'?'m':'l']).filter(Boolean).pop();const x=DISC[gk].LV.find(y=>y.k===k);const ok=!!(x&&gOf(gk,x)===HG(gk));if(!ok)out++;return ok}):P0;
+  P.forEach(p=>{let e=FI.mode==='upd'?by.get(p.nom):null,isNew=false;if(e)upd++;else{e=newEleve(p.nom);S.eleves.push(e);by.set(p.nom,e);add++;isNew=true}
     if(p.sexe)e.sexe=p.sexe;if(p.arr)e.arr='1';
+    if(gk){if(p.co)e.co=p.co;if(!e.orig&&(isNew||p.co||p.ec))e.orig=[p.co,p.ec].filter(Boolean).join(' – ')||'Autre classe';e.hd=[...new Set([...(e.hd||[]),gk])];if(isNew)e.man=1}
     TKEYS.forEach(t=>{const s=p.t[t];['l','m','ol','om','v'].forEach(f=>{if(s[f])e.t[t][f]=s[f]})});
     if(isHom()&&!e.orig){const hd=DKS().filter(dk=>{const x=DISC[dk].LV.find(y=>y.k===curLevel(e,dk));return x&&HOM_G[x.l]===HG(dk)});if(hd.length)e.hd=hd}});
   TKEYS.forEach(t=>{if(P.some(p=>p.t[t].l||p.t[t].m)){S.tests[t]=S.tests[t]||{};const h=FI.heads.map(nrm).find(x=>testOf(x)===t&&/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(x));
     if(h&&!S.tests[t].date){const m=/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(h);const y=m[3].length===2?'20'+m[3]:m[3];S.tests[t].date=y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}}});
   deriveAll();syncLevels();GEN={math:null,lect:null};persist();renderAll();
-  toast(`Fiche importée : ${add} apprenant(s) ajouté(s)${upd?`, ${upd} complété(s)`:''}. Vérifiez les niveaux et la date du test.`)}
+  toast(gk?`Liste importée dans votre groupe : ${add} apprenant(s) ajouté(s)${upd?`, ${upd} complété(s)`:''}${out?` ; ${out} ignoré(s) (niveau d’un autre groupe ou non indiqué)`:''}.`:`Fiche importée : ${add} apprenant(s) ajouté(s)${upd?`, ${upd} complété(s)`:''}. Vérifiez les niveaux et la date du test.`);FI.grp=''}
 
 function pasteEleves(text){
   const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);let n=0;
