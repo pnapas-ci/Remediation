@@ -366,6 +366,10 @@ textarea.autogrow{resize:none;overflow:hidden;min-height:0;line-height:1.35;whit
     <label class="f" id="firstWrap" style="flex-direction:row;align-items:center;gap:6px">Le lundi, l'enseignant travaille avec
       <select id="firstSel" style="width:auto"><option value="g1">le Groupe 1</option><option value="g2">le Groupe 2</option></select>
     </label>
+    <label class="f" id="ordreWrap" style="flex-direction:row;align-items:center;gap:6px">Ordre de la semaine (lecture)
+      <select id="ordreSel" style="width:auto"><option value="LIER">Lire → Identifier → Écrire → Identifier / reprise</option><option value="LLIE">Lire → Lire → Identifier → Écrire</option><option value="LIIE">Lire → Identifier → Identifier → Écrire</option></select>
+    </label>
+    <div id="qtyWrap" class="trwrap" style="flex-direction:column;align-items:stretch"></div>
     <div id="trWrap" class="trwrap"><b>Tranche de nombres de la semaine (reconnaissance des nombres) :</b> <span id="trChips"></span> <small id="trPrev"></small></div>
     <button id="btnAlt">Réappliquer l'alternance</button>
     <span style="flex:1"></span>
@@ -977,65 +981,62 @@ const LECT_ACTS=[
    Objectif du mois  →  objectifs de la semaine  →  séances [activité, objectif du jour] */
 const LECT_PLAN={
  DL:[
-  {mois:'Lire des syllabes',op:'Lettres et syllabes',weeks:[
-   {sem:'Identifier et lire les voyelles a, i, y, o, u, e, é, ê',
-    s:[['tps','Associer le son aux graphèmes a, i, y, o, u, e, é, ê'],['sauterL','Identifier les voyelles a, i, y, o, u, e, é, ê'],['panierL','Lire les voyelles tirées au panier']]},
-   {sem:'Identifier et lire les consonnes étudiées',
-    s:[['tps','Associer le son aux consonnes étudiées'],['carteL','Reconnaître les consonnes, leurs sons et leurs noms'],['bingoL','Écrire les consonnes étudiées']]},
-   {sem:'Former des syllabes simples',
-    s:[['tps','Associer une consonne et une voyelle pour former une syllabe'],['carteL','Reconnaître des syllabes simples'],['bingoL','Écrire des syllabes simples']]},
-   {sem:'Lire des syllabes',
-    s:[['tps','Lire des syllabes du tableau phonético-syllabique'],['panierL','Lire des syllabes tirées au panier'],['dictee','Écrire sous la dictée des syllabes']]}]},
-  {mois:'Lire des mots',op:'Mots',weeks:[
-   {sem:'Lire des mots de deux syllabes',
-    s:[['tps','Associer deux syllabes pour former un mot'],['panierL','Lire des mots de deux syllabes tirés au panier'],['compet','Construire des mots de deux syllabes qui ont un sens']]},
-   {sem:'Trouver et lire des mots',
-    s:[['chaine','Trouver des mots à partir du son d’une lettre'],['rimes','Trouver et lire des mots qui riment'],['cmots','Lire des mots en rapport avec un mot donné']]},
-   {sem:'Écrire des mots',
-    s:[['compet','Écrire des mots à partir de cartes lettres'],['copie','Copier correctement des mots'],['dictee','Écrire sous la dictée des mots étudiés']]},
-   {sem:'Lire des mots',
-    s:[['tps','Lire des mots du tableau phonético-syllabique'],['panierL','Lire des mots tirés au panier'],['cmots','Lire des mots et les utiliser dans une phrase orale']]}]}
- ],
+  {mois:"Lire des syllabes",op:"Lettres et syllabes",weeks:[
+   {sem:"Identifier et lire les voyelles a, i, y, o, u, e, é, ê",
+    s:[["tps","Lire les voyelles a, i, y, o, u, e, é, ê au tableau phonético-syllabique"],["sauterL","Identifier les voyelles a, i, y, o, u, e, é, ê"],["copie","Écrire les voyelles a, i, y, o, u, e, é, ê"]],r:["panierL","Identifier et lire les voyelles tirées au panier"]},
+   {sem:"Identifier et lire les consonnes étudiées",
+    s:[["tps","Lire les consonnes étudiées (son et nom) au tableau phonético-syllabique"],["carteL","Reconnaître les consonnes, leurs sons et leurs noms"],["bingoL","Écrire les consonnes étudiées"]],r:["sauterL","Identifier les consonnes étudiées"]},
+   {sem:"Former des syllabes simples",
+    s:[["tps","Lire des syllabes simples formées d’une consonne et d’une voyelle"],["carteL","Reconnaître des syllabes simples"],["bingoL","Écrire des syllabes simples"]],r:["panierL","Identifier et lire des syllabes simples tirées au panier"]},
+   {sem:"Lire des syllabes",
+    s:[["tps","Lire des syllabes du tableau phonético-syllabique"],["panierL","Identifier des syllabes tirées au panier"],["dictee","Écrire sous la dictée des syllabes"]],r:["carteL","Identifier les syllabes étudiées"]}]},
+  {mois:"Lire des mots",op:"Mots",weeks:[
+   {sem:"Lire des mots de deux syllabes",
+    s:[["tps","Lire des mots de deux syllabes au tableau phonético-syllabique"],["panierL","Identifier des mots de deux syllabes tirés au panier"],["compet","Écrire des mots de deux syllabes qui ont un sens"]],r:["carteL","Identifier les syllabes qui forment les mots étudiés"]},
+   {sem:"Trouver et lire des mots",
+    s:[["cmots","Lire des mots en rapport avec un mot donné"],["rimes","Identifier des mots qui riment"],["chaine","Écrire des mots à partir du son d’une lettre"]],r:["rimes","Identifier et lire des mots qui riment"]},
+   {sem:"Écrire des mots",
+    s:[["cmots","Lire les mots à écrire de la semaine"],["panierL","Identifier les mots étudiés tirés au panier"],["copie","Copier correctement des mots"]],r:["dictee","Écrire sous la dictée des mots étudiés"]},
+   {sem:"Lire des mots",
+    s:[["tps","Lire des mots du tableau phonético-syllabique"],["panierL","Identifier des mots tirés au panier"],["dictee","Écrire sous la dictée des mots lus"]],r:["cmots","Lire des mots et les utiliser dans une phrase orale"]}]}],
  MP:[
-  {mois:'Lire un paragraphe simple',op:'Phrases et paragraphe',weeks:[
-   {sem:'Lire des phrases simples',
-    s:[['cmots','Lire des phrases simples construites à partir d’un mot'],['corriger','Lire des phrases et repérer les erreurs'],['triangle','Lire des phrases construites autour d’un thème']]},
-   {sem:'Construire des phrases correctes',
-    s:[['triangle','Construire des phrases correctes (sujet, verbe, complément)'],['corriger','Corriger les erreurs dans des phrases'],['cmots','Construire des phrases avec les mots du tableau']]},
-   {sem:'Lire un paragraphe simple en suivant du doigt',
-    s:[['parag','Écouter la lecture d’un paragraphe en suivant du doigt'],['parag','Lire à haute voix les phrases d’un paragraphe'],['copie','Copier un paragraphe simple']]},
-   {sem:'Lire un paragraphe simple',
-    s:[['parag','Lire un paragraphe simple de façon courante'],['dictee','Écrire sous la dictée un paragraphe de 3 ou 4 phrases'],['parag','Lire un paragraphe de manière autonome']]}]},
-  {mois:'Lire une historiette',op:'Historiette',weeks:[
-   {sem:'Lire les phrases d’une historiette',
-    s:[['parag','Écouter la lecture d’une historiette en suivant du doigt'],['parag','Lire à haute voix les phrases d’une historiette'],['corriger','Corriger les erreurs dans les phrases d’une historiette']]},
-   {sem:'Comprendre une historiette lue',
-    s:[['parag','Répondre aux questions sur une historiette lue'],['corriger','Retrouver et corriger les erreurs dans une historiette'],['parag','Raconter une historiette lue']]},
-   {sem:'Créer une historiette',
-    s:[['histor','Associer des idées pour créer une historiette'],['histor','Écrire une historiette en groupe'],['parag','Lire l’historiette créée par le groupe']]},
-   {sem:'Lire une historiette',
-    s:[['parag','Lire une historiette de façon courante'],['parag','Lire une historiette de manière autonome et répondre aux questions'],['histor','Écrire une historiette individuellement']]}]}
- ],
+  {mois:"Lire un paragraphe simple",op:"Phrases et paragraphe",weeks:[
+   {sem:"Lire des phrases simples",
+    s:[["cmots","Lire des phrases simples construites à partir d’un mot"],["corriger","Lire des phrases et identifier les erreurs"],["triangle","Écrire des phrases simples autour d’un thème"]],r:["cmots","Identifier et lire les mots des phrases étudiées"]},
+   {sem:"Construire des phrases correctes",
+    s:[["triangle","Lire des phrases sujet – verbe – complément"],["corriger","Identifier et corriger les erreurs dans des phrases"],["triangle","Construire et écrire des phrases correctes (sujet, verbe, complément)"]],r:["cmots","Construire des phrases avec les mots du tableau"]},
+   {sem:"Lire un paragraphe simple en suivant du doigt",
+    s:[["parag","Écouter puis lire un paragraphe en suivant du doigt"],["parag","Retrouver dans le paragraphe les mots et les phrases demandés"],["copie","Copier un paragraphe simple"]],r:["parag","Lire à haute voix les phrases d’un paragraphe"]},
+   {sem:"Lire un paragraphe simple",
+    s:[["parag","Lire un paragraphe simple de façon courante"],["corriger","Identifier et corriger les erreurs d’un paragraphe"],["dictee","Écrire sous la dictée un paragraphe de 3 ou 4 phrases"]],r:["parag","Lire un paragraphe de manière autonome"]}]},
+  {mois:"Lire une historiette",op:"Historiette",weeks:[
+   {sem:"Lire les phrases d’une historiette",
+    s:[["parag","Écouter puis lire à haute voix les phrases d’une historiette"],["corriger","Identifier et corriger les erreurs dans les phrases d’une historiette"],["copie","Copier les phrases d’une historiette"]],r:["parag","Relire l’historiette et identifier ses personnages"]},
+   {sem:"Comprendre une historiette lue",
+    s:[["parag","Lire une historiette"],["parag","Retrouver dans l’historiette les réponses aux questions"],["parag","Répondre par écrit aux questions sur une historiette"]],r:["parag","Raconter une historiette lue"]},
+   {sem:"Créer une historiette",
+    s:[["parag","Lire une historiette modèle"],["histor","Identifier et associer des idées pour créer une historiette"],["histor","Écrire une historiette en groupe"]],r:["parag","Lire l’historiette créée par le groupe"]},
+   {sem:"Lire une historiette",
+    s:[["parag","Lire une historiette de façon courante"],["parag","Lire une historiette et identifier les informations demandées"],["histor","Écrire une historiette individuellement"]],r:["corriger","Identifier et corriger les erreurs de son historiette"]}]}],
  HC:[
-  {mois:'Lire un texte et répondre correctement aux questions de compréhension',op:'Lecture et compréhension',weeks:[
-   {sem:'Lire un texte de façon courante et expressive',
-    s:[['titre','Émettre des hypothèses à partir du titre d’un texte'],['lexique','Lire de façon courante et expressive un texte'],['cracks','Lire de façon courante et expressive une phrase']]},
-   {sem:'Comprendre le vocabulaire d’un texte',
-    s:[['lexique','Expliquer les mots difficiles d’un texte'],['cracks','Lire une phrase et répondre aux questions de langue'],['recons','Compléter un texte avec les mots manquants']]},
-   {sem:'Restituer le contenu d’un texte',
-    s:[['analyse','Restituer oralement le contenu d’un texte'],['recons','Reconstituer un texte déjà lu'],['lexique','Répondre oralement aux questions liées au texte']]},
-   {sem:'Lire un texte et répondre correctement aux questions de compréhension',
-    s:[['lexique','Lire un texte et répondre oralement aux questions'],['analyse','Répondre par écrit aux questions de compréhension d’un texte'],['analyse','Lire un nouveau texte et répondre aux questions de compréhension']]}]},
-  {mois:'Produire une histoire',op:'Production',weeks:[
-   {sem:'Relever les éléments d’un récit',
-    s:[['analyse','Relever les personnages, le lieu et les actions d’un texte'],['recons','Remettre en ordre les phrases d’un récit'],['titre','Imaginer la suite d’une histoire à partir du titre']]},
-   {sem:'Écrire des phrases correctes pour raconter',
-    s:[['cracks','Corriger l’orthographe et la grammaire de phrases'],['recons','Compléter un récit avec les mots manquants'],['cracks','Écrire des phrases correctes à partir d’un thème']]},
-   {sem:'Produire une histoire en groupe',
-    s:[['prod','Rappeler les éléments d’un récit et choisir un thème'],['prod','Écrire une histoire en groupe à partir d’un thème'],['analyse','Lire et améliorer l’histoire du groupe']]},
-   {sem:'Produire une histoire',
-    s:[['prod','Écrire sa propre histoire à partir d’un thème'],['cracks','Corriger l’orthographe et la grammaire de son histoire'],['prod','Lire son histoire à la classe']]}]}
- ]
+  {mois:"Lire un texte et répondre correctement aux questions de compréhension",op:"Lecture et compréhension",weeks:[
+   {sem:"Lire un texte de façon courante et expressive",
+    s:[["lexique","Lire de façon courante et expressive un texte"],["titre","Identifier les indices du titre et émettre des hypothèses"],["copie","Copier un passage du texte en respectant la ponctuation"]],r:["cracks","Lire de façon courante et expressive une phrase"]},
+   {sem:"Comprendre le vocabulaire d’un texte",
+    s:[["lexique","Lire le texte et repérer les mots difficiles"],["lexique","Identifier le sens des mots difficiles d’un texte"],["cracks","Écrire des phrases avec les mots nouveaux du texte"]],r:["recons","Compléter un texte avec les mots manquants"]},
+   {sem:"Restituer le contenu d’un texte",
+    s:[["lexique","Lire le texte de façon expressive"],["analyse","Identifier les personnages, le lieu et les actions du texte"],["recons","Reconstituer par écrit un texte déjà lu"]],r:["analyse","Restituer oralement le contenu d’un texte"]},
+   {sem:"Lire un texte et répondre correctement aux questions de compréhension",
+    s:[["lexique","Lire un texte et répondre oralement aux questions"],["analyse","Retrouver dans le texte les réponses aux questions"],["analyse","Répondre par écrit aux questions de compréhension d’un texte"]],r:["analyse","Lire un nouveau texte et identifier les réponses aux questions"]}]},
+  {mois:"Produire une histoire",op:"Production",weeks:[
+   {sem:"Relever les éléments d’un récit",
+    s:[["titre","Lire un récit à partir de son titre"],["analyse","Relever les personnages, le lieu et les actions d’un texte"],["recons","Remettre en ordre et recopier les phrases d’un récit"]],r:["titre","Imaginer la suite d’une histoire à partir du titre"]},
+   {sem:"Écrire des phrases correctes pour raconter",
+    s:[["cracks","Lire de façon expressive les phrases d’un récit"],["cracks","Identifier et corriger l’orthographe et la grammaire de phrases"],["cracks","Écrire des phrases correctes à partir d’un thème"]],r:["recons","Compléter un récit avec les mots manquants"]},
+   {sem:"Produire une histoire en groupe",
+    s:[["analyse","Lire un récit modèle et rappeler ses éléments"],["prod","Identifier les éléments d’un récit et choisir un thème"],["prod","Écrire une histoire en groupe à partir d’un thème"]],r:["analyse","Lire et améliorer l’histoire du groupe"]},
+   {sem:"Produire une histoire",
+    s:[["analyse","Lire une histoire modèle sur le thème"],["cracks","Identifier les erreurs d’orthographe et de grammaire dans une histoire"],["prod","Écrire sa propre histoire à partir d’un thème"]],r:["prod","Lire son histoire à la classe"]}]}]
 };
 /* Mise à plat : une étape = une semaine, avec son objectif du mois */
 function flatPlan(P){const o={};Object.keys(P).forEach(l=>{o[l]=[];P[l].forEach((M,m)=>M.weeks.forEach((W,w)=>o[l].push(Object.assign({},W,{mois:M.mois,op:M.op,m,w,nw:M.weeks.length}))))});return o}
@@ -1046,7 +1047,7 @@ const LECT_STEPS=flatPlan(LECT_PLAN);
    DISCIPLINES
    ===================================================================== */
 const HINT_HOM={math:'Classe homogène : 3 groupes de niveau (Débutant / 1 chiffre ; 2 chiffres ; Soustraction / Division). Pour chaque groupe de niveau présent, chaque jour : 15 min d’activité de reconnaissance des nombres puis 30 min d’activité d’opération, conduites par l’enseignant (travail collectif, en petits groupes puis individuel). Pas d’alternance ni d’autonomie.',
- lect:'Classe homogène : 3 groupes de niveau (Débutant / Lettre ; Mot / Paragraphe ; Histoire / Compréhension). Pour chaque groupe de niveau présent, chaque jour : 15 min d’activité orale puis 30 min d’activité de lecture, conduites par l’enseignant (travail collectif, en petits groupes puis individuel). Pas d’alternance ni d’autonomie.'};
+ lect:'Classe homogène : 3 groupes de niveau (Débutant / Lettre ; Mot / Paragraphe ; Histoire / Compréhension). Pour chaque groupe de niveau présent, chaque jour : 15 min d’activité orale puis 30 min d’activité de lecture, conduites par l’enseignant (travail collectif, en petits groupes puis individuel). Au cours de la semaine : LIRE → IDENTIFIER → ÉCRIRE, puis une identification ou une reprise (ordre modifiable ci-dessous). Pas d’alternance ni d’autonomie.'};
 const DISC={
  math:{name:'Mathématiques',acts:MATH_ACTS,steps:MATH_STEPS,plan:MATH_PLAN,first:'g1',
   LN:{L1:'Débutant / 1 chiffre',L2:'2 chiffres',L3:'Soustraction / Division'},
@@ -1061,7 +1062,7 @@ const DISC={
   LV:[{k:'DEB',n:'Débutant',g:'g1',l:'DL'},{k:'LET',n:'Lettre',g:'g1',l:'DL'},{k:'MOT',n:'Mot',g:'g1',l:'MP'},{k:'PAR',n:'Paragraphe',g:'g2',l:'MP'},{k:'HIS',n:'Histoire',g:'g2',l:'HC'},{k:'COM',n:'Compréhension',g:'g2',l:'HC'}],
   prereq:{DL:'Reconnaître les lettres déjà étudiées',MP:'Lire et écrire des mots',HC:'Lire un paragraphe simple de façon fluide'},
   auto:{g1:{n:'Production écrite (copie)',m:'Texte écrit au tableau ; cahier ou ardoise ; stylo ou craie'},g2:{n:'Exercice écrit de consolidation',m:'Exercice écrit au tableau ; cahier ; stylo'}},
-  hint:'Chaque jour : 15 min d’activité orale commune aux deux groupes, puis 30 min où un groupe lit avec l’enseignant pendant que l’autre fait, en autonomie, une activité écrite sur l’objectif de la veille ou sur un objectif déjà maîtrisé (alternance oral / écrit). Les rôles s’inversent chaque jour.'}
+  hint:'Chaque jour : 15 min d’activité orale commune aux deux groupes, puis 30 min où un groupe travaille avec l’enseignant pendant que l’autre travaille en autonomie (les rôles s’inversent chaque jour). Au cours de la semaine, chaque groupe suit l’ordre LIRE → IDENTIFIER → ÉCRIRE, puis le 4e jour une identification ou une reprise de la semaine (ordre modifiable ci-dessous). Indiquez aussi le nombre de lettres, syllabes ou mots à lire dans la semaine.'}
 };
 Object.values(DISC).forEach(D=>D.A=Object.fromEntries(D.acts.map(a=>[a.id,a])));
 
@@ -1133,6 +1134,9 @@ const RESUME={
  prod:"L’enseignant relit l’histoire des séances précédentes, fait rappeler les éléments d’un récit (écrits au tableau), puis demande de produire une histoire sur un thème et de la lire."
 };
 const RESUME_AUTO={
+ lect_L:"Par deux (binômes), les apprenants relisent à tour de rôle les lettres, syllabes, mots ou phrases de la semaine (tableau, cartes, texte) ; l’un lit, l’autre suit du doigt et corrige ; le chef de groupe veille au calme. En fin de séance, quelques apprenants lisent devant le groupe.",
+ lect_I:"L’enseignant écrit au tableau des exercices d’identification sur le contenu de la semaine : entourer la lettre ou la syllabe demandée, relier le mot à l’image, colorier, compléter, souligner dans le texte. Les apprenants travaillent seuls sur cahier ou ardoise ; autocorrection collective à la fin.",
+ lect_R:"Exercices d’identification sur l’ensemble du contenu de la semaine (reprise) : entourer, relier, compléter, souligner. Travail individuel, puis autocorrection collective ; l’enseignant note les apprenants qui ont encore des difficultés.",
  math:"Le groupe travaille seul. L’enseignant explique la consigne et écrit les exercices au tableau ; les apprenants les font dans leur cahier ou sur l’ardoise. En fin de séance, autocorrection collective : échange des cahiers, correction au tableau, chacun souligne les fautes de son voisin, contrôle par l’enseignant, puis chacun corrige ses fautes.",
  lect_g1:"Production écrite : les apprenants recopient, puis écrivent seuls les lettres, syllabes ou mots travaillés la veille. En fin de séance : autocorrection collective (échange des cahiers, soulignement des fautes, contrôle par l’enseignant, correction individuelle).",
  lect_g2:"Exercice écrit de consolidation sur l’objectif de la veille : questions sur le texte lu, phrases à compléter ou à corriger. En fin de séance : autocorrection collective (échange des cahiers, soulignement des fautes, contrôle par l’enseignant, correction individuelle)."
@@ -1343,6 +1347,14 @@ function variantOf(dk,op,id,l,k){
   return id;
 }
 const stripMat=o=>o.replace(/ avec les bâtonnets| avec la monnaie des enfants| par la méthode de l’échelle| dans la table d’addition| dans la table de soustraction| avec la table de multiplication| tirées au panier| tirés au panier| à partir de cartes lettres/g,'');
+/* ===== Lecture : ordre de la semaine (lire → identifier → écrire) et contenu à lire ===== */
+const LECT_PH={L:'Lire',I:'Identifier',E:'Écrire',R:'Identifier / reprise'};
+function lectSeq(n){const o=(S.lect&&S.lect.ordre)||'LIER';const B={LIER:['L','I','E','R'],LLIE:['L','L','I','E'],LIIE:['L','I','I','E']}[o]||['L','I','E','R'];
+  if(n>=5)return (o==='LIER'?['L','L','I','E','R']:B.concat(['R'])).concat(Array(Math.max(0,n-5)).fill('R'));if(n===4)return B;if(n===3)return ['L','I','E'];if(n===2)return ['L','E'];return ['L']}
+const LECT_AUTO={L:{n:'Lecture en binômes',m:'Tableau phonético-syllabique, cartes ou texte de la semaine ; ardoise'},I:{n:'Exercices d’identification',m:'Exercices écrits au tableau (entourer, relier, colorier, compléter) ; cahier ou ardoise'},R:{n:'Exercices d’identification (reprise de la semaine)',m:'Exercices écrits au tableau ; cahier ou ardoise'}};
+function qtyUnit(step){const t=(step&&step.sem||'').toLowerCase();if(/voyelle|consonne|lettre/.test(t))return {u:'lettres',d:/voyelle/.test(t)?8:4};if(/syllabe/.test(t))return {u:'syllabes',d:6};if(/mot/.test(t))return {u:'mots',d:6};if(/phrase|paragraphe|historiette/.test(t))return {u:'phrases',d:4};return {u:'phrases du texte',d:6}}
+function qtyOf(g){S.lect.qty=S.lect.qty||{};const st=stepIdx('lect',g),l=listOf('lect',g);const q=S.lect.qty[g];if(q&&q.step===st&&q.l===l)return q;const U=qtyUnit(l?DISC.lect.steps[l][st]:null);return S.lect.qty[g]={step:st,l,n:U.d,items:''}}
+function qtyNote(g){const l=listOf('lect',g);if(!l)return '';const q=qtyOf(g),U=qtyUnit(DISC.lect.steps[l][stepIdx('lect',g)]);return `Contenu de la semaine : ${q.n} ${U.u}${q.items?' ('+q.items+')':''}. `}
 function compute(dk,focus){
   const D=DISC[dk],st=S[dk],A=D.A;const hom=isHom()&&!!focus;
   const GL=hom?[focus]:['g1','g2'];
@@ -1385,6 +1397,31 @@ function compute(dk,focus){
     GL.forEach(g=>{
       const sg=steps[g];if(!sg)return;
       const ov=day.ov[g]||(day.ov[g]=blankOv());const l=sg.list;
+      if(dk==='lect'){
+        const SEQ=lectSeq(ad.length),cat=SEQ[Math.min(j,SEQ.length-1)],ph=LECT_PH[cat],rep=repOf(dk,g);
+        const nth=SEQ.slice(0,j).filter(c=>c===cat).length;const si={L:0,I:1,E:2}[cat];
+        const base=cat==='R'?(sg.step.r||sg.step.s[1]):sg.step.s[si];
+        const isRep=rep&&(cat==='R'?rep.sem:rep.idx.includes(si));
+        const objBase=cat==='R'?sg.step.sem:base[1];
+        const pre=`Étape de la semaine : ${ph}. `+qtyNote(g)+(isRep?'Reprise : objectif non atteint la semaine précédente. ':'');
+        if(active===g){teach[g]++;
+          const vk=((st.vary&&st.vary[g])||0)+nth;const vid=variantOf(dk,sg.step.op,base[0],l,vk);
+          let a=A[vid],obj=objBase,manual=false;
+          if(ov.act&&A[ov.act]&&A[ov.act].g&&A[ov.act].L.includes(l)&&ov.act!==vid){a=A[ov.act];manual=true}
+          const autoObj=obj;obj=ov.obj||obj;last[g]={obj,j,x:null};
+          rows.push({slot:g,ovk:g,lab:hom?GNUM(g):groupComp(dk,g),a,actLabel:ph+' – '+a.n,obj,autoObj,mat:pick(a.m,l),
+            sp:a.sp.join(' '),dur:'30 min',note:pre+(a.nt&&a.nt[l]?`Niveau ${lowestName(dk,g)} : ${a.nt[l]}`:''),
+            mode:both?'teach':null,ovAct:manual,ovObj:!!ov.obj,list:l,obs:ov.obs,res:RESUME[a.id]||'',ph});
+        }else{
+          const AU=cat==='E'?D.auto[g]:LECT_AUTO[cat];let actLabel=ph+' – '+AU.n+' (en autonomie)',mat=AU.m,sp=cat==='L'?'TG':'TI',a=null,manual=false;
+          if(ov.act&&A[ov.act]&&A[ov.act].g&&A[ov.act].L.includes(l)){a=A[ov.act];actLabel=ph+' – '+a.n+' (en autonomie)';mat=pick(a.m,l);sp=a.ni?'TG':'TI';manual=true}
+          const src=objBase;
+          rows.push({slot:g,ovk:g,lab:groupComp(dk,g),a,actLabel,obj:ov.obj||src,autoObj:src,mat,sp,dur:'30 min',note:pre,
+            mode:'auto',kind:'phase',ovAct:manual,ovObj:!!ov.obj,list:l,obs:ov.obs,exo:null,ph,
+            res:manual?(RESUME[a.id]||''):(RESUME_AUTO['lect_'+cat]||RESUME_AUTO['lect_'+g])});
+        }
+        return;
+      }
       if(active===g){
         const ORD=sesOrder(dk,g,sg.step.s.length);const si=ORD[Math.min(teach[g],ORD.length-1)];const ses=sg.step.s[si];teach[g]++;const rep=repOf(dk,g);
         const isLast=teach[g]===nTeach[g];
@@ -1580,6 +1617,9 @@ function renderDays(){
   document.getElementById('dayHint').textContent=hom?HINT_HOM[dk]:D.hint;
   document.getElementById('firstWrap').style.display=hom?'none':'';document.getElementById('btnAlt').style.display=hom?'none':'';
   document.getElementById('firstSel').value=st.first;document.getElementById('firstSel').disabled=weekNo()===1;document.getElementById('firstSel').title=weekNo()===1?'Semaine 1 : le Groupe 1 commence obligatoirement avec l’enseignant':'';
+  {const ow=document.getElementById('ordreWrap');ow.style.display=dk==='lect'?'flex':'none';document.getElementById('ordreSel').value=(S.lect.ordre||'LIER');
+   const qw=document.getElementById('qtyWrap');const GQ=dk==='lect'?(hom?presentGroups('lect'):['g1','g2'].filter(g=>listOf('lect',g))):[];qw.style.display=GQ.length?'flex':'none';
+   qw.innerHTML=GQ.length?'<b>Contenu à lire au cours de la semaine :</b>'+GQ.map(g=>{const q=qtyOf(g),U=qtyUnit(DISC.lect.steps[listOf('lect',g)][stepIdx('lect',g)]);return `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px"><span>${esc(hom?GNAME('lect',g):GNUM(g))} – nombre de ${U.u} :</span><select data-qn="${g}" style="width:auto">${[2,3,4,5,6,7,8,10,12,15,20].map(n=>`<option ${q.n==n?'selected':''}>${n}</option>`).join('')}</select><input data-qi="${g}" value="${esc(q.items)}" placeholder="${U.u} choisi(e)s (ex. ${U.u==='lettres'?'a, i, o, u':U.u==='syllabes'?'ba, be, bi, bo':U.u==='mots'?'papa, mama, bébé':'phrases du livre p. 12'})" style="flex:1;min-width:180px"></div>`}).join(''):''}
   {const C0s=hom?presentGroups(dk).map(g=>listOf(dk,g)):[listOf(dk,'g1')||listOf(dk,'g2')];const w=document.getElementById('trWrap');w.style.display=(dk==='math'&&C0s.some(C0=>C0==='L1'||C0==='L2'))?'flex':'none';
    const curTr=st.tranche||TRANCHES[0];document.getElementById('trChips').innerHTML=TRANCHES.map(t=>`<button class="trc ${curTr===t?'on':''}" data-tr="${t}">${t}</button>`).join('');
     const pv=prevTr(dk);document.getElementById('trPrev').textContent=pv?'(semaine précédente : '+pv+(pv===curTr&&TRANCHES.indexOf(curTr)<TRANCHES.length-1?' – pensez à passer à la tranche supérieure si elle est maîtrisée':'')+')':''}
@@ -1794,6 +1834,7 @@ document.addEventListener('input',e=>{
   if(el.dataset.pf&&isTxt(el)){PF[el.dataset.pf]=el.value;return}
   if(el.dataset.na&&NA&&isTxt(el)){NA[el.dataset.na]=el.value;return}
   if(el.dataset.ga&&GA&&isTxt(el)){GA[el.dataset.ga]=el.value;return}
+  if(el.dataset.qi){qtyOf(el.dataset.qi).items=el.value.trim();persist();return}
   if(el.dataset.el&&isTxt(el)){const [i,f]=el.dataset.el.split('.');S.eleves[+i][f]=el.value;persist();return}
   if(el.dataset.ov&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA')){const [d,k,f]=el.dataset.ov.split('.');(S[dk].days[d].ov[k]=S[dk].days[d].ov[k]||blankOv())[f]=el.value;persist();renderPlan();return}
 });
@@ -1836,6 +1877,9 @@ document.addEventListener('change',e=>{
   if(el.dataset.month){const g=el.dataset.month,arr=stepsOf(dk,g);const k=arr.findIndex(x=>x.m===+el.value);S[dk].step[g]=Math.max(0,k);renderAll();return}
   if(el.id==='trSel'){S[dk].tranche=el.value;renderAll();return}
   if(el.id==='firstSel'){S[dk].first=el.value;applyAlternation(dk);renderAll();return}
+  if(el.id==='ordreSel'){S.lect.ordre=el.value;persist();renderAll();toast('Ordre de la semaine : '+el.options[el.selectedIndex].text);return}
+  if(el.dataset.qn){qtyOf(el.dataset.qn).n=parseInt(el.value)||4;persist();renderAll();return}
+  if(el.dataset.qi){qtyOf(el.dataset.qi).items=el.value.trim();persist();renderAll();return}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='licInput'){document.getElementById('btnActivate').click()}});
 document.addEventListener('click',e=>{
@@ -1923,6 +1967,7 @@ function repOf(dk,g){const r=S[dk].reprise&&S[dk].reprise[g];return r&&r.step===
 function sesOrder(dk,g,n){const base=[...Array(n).keys()];const r=repOf(dk,g);if(!r||!r.idx.length)return base;return r.idx.filter(i=>i<n).concat(base.filter(i=>!r.idx.includes(i)))}
 function evalOf(dk,g){S[dk].eval=S[dk].eval||{};const e=S[dk].eval[g];if(e&&e.lundi===S.lundi&&e.step===stepIdx(dk,g))return e;return S[dk].eval[g]={lundi:S.lundi,step:stepIdx(dk,g),r:{}}}
 function evalItems(dk,g){const l=listOf(dk,g);if(!l)return [];const c=DISC[dk].steps[l][stepIdx(dk,g)];
+  if(dk==='lect'){const SEQ=lectSeq(activeDays().length);const seen=new Set(),it=[];SEQ.forEach(cat=>{const key=cat==='R'?'sem':String({L:0,I:1,E:2}[cat]);if(seen.has(key))return;seen.add(key);it.push({key,obj:(cat==='R'?'':LECT_PH[cat]+' : ')+(cat==='R'?c.sem:c.s[{L:0,I:1,E:2}[cat]][1]),last:key==='sem'})});if(!seen.has('sem'))it.push({key:'sem',obj:c.sem,last:true});return it}
   const both=!isHom()&&listOf(dk,'g1')&&listOf(dk,'g2');const nT=activeDays().filter(d=>!both||S[dk].days[d.k].active===g).length;if(!nT)return [];
   const ORD=sesOrder(dk,g,c.s.length);const it=[];for(let k=0;k<nT;k++){const last=k===nT-1;const si=ORD[Math.min(k,ORD.length-1)];it.push({key:last?'sem':String(si),obj:last?c.sem:c.s[si][1],last})}return it}
 function weekVerdict(dk,g,e){const r=e.r||{};const vals=Object.values(r);if(!vals.includes('non'))return {adv:true};if(r.sem==='oui')return {adv:true};
