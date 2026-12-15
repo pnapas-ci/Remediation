@@ -151,8 +151,8 @@ textarea.autogrow{resize:none;overflow:hidden;min-height:0;line-height:1.35;whit
 
 <section class="card">
   <h2><span class="step">2</span> Importer les fiches de suivi des écoles</h2>
-  <p class="hint">Chaque directeur envoie sa fiche depuis son application (« Envoyer au conseiller pédagogique ») : un fichier <b>.json</b> ou un <b>code de partage</b>. Une nouvelle fiche de la même école remplace l’ancienne.</p>
-  <div class="toolbar"><label class="filebtn primary">📂 Importer des fichiers<input type="file" id="files" accept=".json,application/json,text/plain" multiple hidden></label></div>
+  <p class="hint">Chaque directeur envoie sa fiche depuis son application (« Envoyer au conseiller pédagogique ») : un fichier <b>.json</b> ou un <b>code de partage</b>. Vous pouvez aussi importer une <b>fiche de suivi de l’école saisie hors de l’application</b>, en <b>PDF</b>, <b>Word</b> (.docx) ou <b>Excel</b> (.xlsx) : l’école et ses résultats sont lus automatiquement (vérifiez-les dans l’aperçu). Une nouvelle fiche de la même école remplace l’ancienne.</p>
+  <div class="toolbar"><label class="filebtn primary">📂 Importer des fichiers<input type="file" id="files" accept=".json,.txt,.pdf,.docx,.xlsx,.xlsm,.csv,.html,.htm,.doc,.xls,application/json,text/plain,application/pdf" multiple hidden></label></div>
   <textarea id="codes" rows="3" placeholder="… ou collez ici un ou plusieurs codes de partage (PNAPAS1…), puis cliquez sur « Importer les codes »"></textarea>
   <div class="toolbar" style="margin-top:6px"><button id="btnCodes">Importer les codes</button></div>
   <div id="schoolList"></div>
@@ -367,6 +367,258 @@ function mobInit(){
   new MutationObserver(mobSchedule).observe(document.body,{childList:true,subtree:true});
   addEventListener('resize',mobSchedule);setInterval(()=>markFilled(),1500);mobFix()}
 
+/* ===================================================================
+   Import de fiches saisies hors de l’application : Excel, Word, PDF, CSV
+   =================================================================== */
+const nrm=t=>String(t==null?'':t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[’']/g,"'").replace(/\s+/g,' ').trim();
+async function unzipFiles(buf,want){const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
+  for(let i=u8.length-22;i>=Math.max(0,u8.length-70000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+  if(e<0)throw new Error('zip');const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
+  for(let k=0;k<n;k++){const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),fl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u8.subarray(p+46,p+46+fl));p+=46+fl+xl+cl;
+    if(!want(name))continue;const lfl=dv.getUint16(lo+26,true),lxl=dv.getUint16(lo+28,true);const data=u8.subarray(lo+30+lfl+lxl,lo+30+lfl+lxl+csz);
+    if(meth===0)out[name]=new TextDecoder().decode(data);
+    else{const ds=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));out[name]=await new Response(ds).text()}}
+  return out}
+const xdoc=t=>new DOMParser().parseFromString(t,'application/xml');
+const colIdx=ref=>{const m=/^([A-Z]+)(\d+)$/.exec(ref);let c=0;for(const ch of m[1])c=c*26+ch.charCodeAt(0)-64;return [+m[2]-1,c-1]};
+async function readXlsx(buf){const f=await unzipFiles(buf,n=>/^xl\/(sharedStrings\.xml|workbook\.xml|worksheets\/sheet\d+\.xml|_rels\/workbook\.xml\.rels)$/.test(n));
+  const ss=f['xl/sharedStrings.xml']?[...xdoc(f['xl/sharedStrings.xml']).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];
+  const wb=xdoc(f['xl/workbook.xml']||'<a/>'),rels=xdoc(f['xl/_rels/workbook.xml.rels']||'<a/>');
+  const relT={};[...rels.getElementsByTagName('Relationship')].forEach(r=>relT[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const sheets=[...wb.getElementsByTagName('sheet')].map(sh=>({name:sh.getAttribute('name'),path:'xl/'+String(relT[sh.getAttribute('r:id')]||'').replace(/^\/?xl\//,'')}));
+  const tables=[];
+  for(const sh of (sheets.length?sheets:Object.keys(f).filter(k=>/worksheets/.test(k)).map(p=>({name:p,path:p})))){const x=f[sh.path];if(!x)continue;const d=xdoc(x);const G=[];
+    [...d.getElementsByTagName('c')].forEach(c=>{const r=c.getAttribute('r');if(!r)return;const [ri,ci]=colIdx(r);const t=c.getAttribute('t');let v='';
+      if(t==='inlineStr')v=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else{const ve=c.getElementsByTagName('v')[0];v=ve?ve.textContent:'';if(t==='s')v=ss[+v]||''}
+      (G[ri]=G[ri]||[])[ci]=v});
+    [...d.getElementsByTagName('mergeCell')].forEach(m=>{const [a,b]=m.getAttribute('ref').split(':');if(!b)return;const [r1,c1]=colIdx(a),[r2,c2]=colIdx(b);const v=(G[r1]||[])[c1]||'';
+      for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++){if(r===r1&&c===c1)continue;(G[r]=G[r]||[])[c]=v}});
+    tables.push({name:'Feuille « '+sh.name+' »',rows:Array.from(G,r=>r?Array.from(r,x=>x==null?'':String(x)):[])})}
+  return tables}
+async function readDocx(buf){const f=await unzipFiles(buf,n=>n==='word/document.xml');const d=xdoc(f['word/document.xml']);const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const paras=[...d.getElementsByTagNameNS(W,'p')].filter(p=>!p.closest||true).map(p=>[...p.getElementsByTagNameNS(W,'t')].map(t=>t.textContent).join('')).filter(Boolean);
+  const T=[...d.getElementsByTagNameNS(W,'tbl')].filter(t=>!t.parentNode||t.parentNode.localName!=='tc').map((tb,ti)=>{const rows=[];
+    [...tb.childNodes].filter(n=>n.localName==='tr').forEach((tr,ri)=>{const row=[];let c=0;
+      [...tr.childNodes].filter(n=>n.localName==='tc').forEach(tc=>{const pr=[...tc.childNodes].find(n=>n.localName==='tcPr');let span=1,vm=null;
+        if(pr){const gs=pr.getElementsByTagNameNS(W,'gridSpan')[0];if(gs)span=+gs.getAttributeNS(W,'val')||+gs.getAttribute('w:val')||1;const v=pr.getElementsByTagNameNS(W,'vMerge')[0];if(v)vm=v.getAttributeNS(W,'val')||v.getAttribute('w:val')||'continue'}
+        const txt=[...tc.getElementsByTagNameNS(W,'p')].map(p=>[...p.getElementsByTagNameNS(W,'t')].map(t=>t.textContent).join('')).join(' ').trim();
+        for(let k=0;k<span;k++){row[c+k]=vm==='continue'?((rows[ri-1]||[])[c+k]||''):txt}c+=span});rows.push(row)});
+    return {name:'Tableau n°'+(ti+1),rows}});
+  T.text=paras.join('\n');return T}
+function readHtml(text){const d=new DOMParser().parseFromString(text,'text/html');
+  const sep=d=>{d.querySelectorAll('td,th').forEach(x=>x.append(d.createTextNode(' | ')));d.querySelectorAll('p,div,br,tr,li,h1,h2,h3').forEach(x=>x.append(d.createTextNode('\n')))};
+  const T=[...d.querySelectorAll('table')].map((tb,ti)=>{const G=[];[...tb.rows].forEach((tr,ri)=>{G[ri]=G[ri]||[];let c=0;
+    [...tr.cells].forEach(td=>{while(G[ri][c]!=null)c++;const cs=+td.colSpan||1,rs=+td.rowSpan||1,t=td.textContent.replace(/\s+/g,' ').trim();
+      for(let a=0;a<rs;a++)for(let b=0;b<cs;b++){G[ri+a]=G[ri+a]||[];G[ri+a][c+b]=t}c+=cs})});return {name:'Tableau n°'+(ti+1),rows:Array.from(G,r=>Array.from(r||[],x=>x==null?'':x))}});
+  const d2=new DOMParser().parseFromString(text,'text/html');sep(d2);T.text=d2.body?d2.body.textContent:'';return T}
+function readCsv(text){text=text.replace(/^﻿/,'');const first=text.split(/\r?\n/)[0]||'';const sep=[';','\t',','].sort((a,b)=>first.split(b).length-first.split(a).length)[0];
+  const rows=[];let row=[],cur='',q=false;for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}
+    else if(ch==='"')q=true;else if(ch===sep){row.push(cur);cur=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=ch}
+  if(cur||row.length){row.push(cur);rows.push(row)}return [{name:'Fichier CSV',rows}]}
+
+/* ---------------- PDF : extraction du texte avec sa position, puis reconstitution des tableaux ---------------- */
+const L1=new TextDecoder('latin1');
+async function inflate(u8){for(const f of ['deflate','deflate-raw']){try{const ds=new Blob([u8]).stream().pipeThrough(new DecompressionStream(f));return new Uint8Array(await new Response(ds).arrayBuffer())}catch(e){}}return u8}
+function pdfSkipWs(s,i){while(i<s.length){const c=s[i];if(c==='%'){while(i<s.length&&s[i]!=='\n'&&s[i]!=='\r')i++}else if(' \t\r\n\f\0'.includes(c))i++;else break}return i}
+/* lit une valeur PDF (dictionnaire, tableau, nom, nombre, référence, chaîne) à partir de la position i */
+function pdfVal(s,i){i=pdfSkipWs(s,i);const c=s[i];
+  if(c==='<'&&s[i+1]==='<'){i+=2;const o={};while(true){i=pdfSkipWs(s,i);if(s[i]==='>'&&s[i+1]==='>'){i+=2;break}if(i>=s.length)break;const k=pdfVal(s,i);i=k.i;const v=pdfVal(s,i);i=v.i;if(typeof k.v==='object'&&k.v&&k.v.n)o[k.v.n]=v.v}return {v:o,i}}
+  if(c==='['){i++;const a=[];while(true){i=pdfSkipWs(s,i);if(s[i]===']'){i++;break}if(i>=s.length)break;const v=pdfVal(s,i);i=v.i;
+      if(typeof v.v==='number'){const m=/^\s+(\d+)\s+R\b/.exec(s.slice(i,i+14));if(m&&a.length&&typeof a[a.length-1]==='number'&&false){}}
+      a.push(v.v)}
+    const b=[];for(let k=0;k<a.length;k++){if(typeof a[k]==='number'&&typeof a[k+1]==='number'&&a[k+2]&&a[k+2].R){b.push({ref:a[k]});k+=2}else b.push(a[k])}return {v:b,i}}
+  if(c==='/'){let j=i+1;while(j<s.length&&!' \t\r\n\f/[]<>()%{}'.includes(s[j]))j++;return {v:{n:s.slice(i+1,j).replace(/#([0-9a-f]{2})/gi,(m,h)=>String.fromCharCode(parseInt(h,16)))},i:j}}
+  if(c==='('){let d=0,j=i,o='';for(;j<s.length;j++){const ch=s[j];if(ch==='\\'){o+=ch+s[j+1];j++;continue}if(ch==='(')d++;if(ch===')'){d--;if(d===0)break}o+=ch}return {v:{str:pdfUnesc(o.slice(1))},i:j+1}}
+  if(c==='<'){const j=s.indexOf('>',i);return {v:{hex:s.slice(i+1,j).replace(/\s/g,'')},i:j+1}}
+  const m=/^[+-]?(\d+\.?\d*|\.\d+)/.exec(s.slice(i,i+40));
+  if(m){const j=i+m[0].length;const r=/^\s+(\d+)\s+R\b/.exec(s.slice(j,j+20));if(r&&/^\d+$/.test(m[0]))return {v:{ref:+m[0]},i:j+r[0].length};return {v:+m[0],i:j}}
+  if(c==='R')return {v:{R:1},i:i+1};
+  let j=i;while(j<s.length&&!' \t\r\n\f/[]<>()%'.includes(s[j]))j++;const w=s.slice(i,j);return {v:w==='true'?true:w==='false'?false:w==='null'?null:{kw:w},i:Math.max(j,i+1)}}
+function pdfUnesc(t){return t.replace(/\\(\d{1,3}|.)/gs,(m,x)=>/^\d/.test(x)?String.fromCharCode(parseInt(x,8)&255):({n:'\n',r:'\r',t:'\t',b:'\b',f:'\f','\n':'','\r':''}[x]??x))}
+async function pdfParse(buf){const u8=new Uint8Array(buf);const s=L1.decode(u8);const O={};
+  const re=/(\d+)\s+(\d+)\s+obj\b/g;let m;
+  while((m=re.exec(s))){const num=+m[1];let i=m.index+m[0].length;const v=pdfVal(s,i);i=pdfSkipWs(s,v.i);const ob={d:v.v};
+    if(s.startsWith('stream',i)){let st=i+6;if(s[st]==='\r')st++;if(s[st]==='\n')st++;let len=typeof v.v.Length==='number'?v.v.Length:-1;
+      let end=len>=0&&s.startsWith('endstream',pdfSkipWs(s,st+len))?st+len:s.indexOf('endstream',st);let e2=end;while(e2>st&&(s[e2-1]==='\n'||s[e2-1]==='\r'))e2--;if(len<0)end=e2;
+      ob.raw=u8.subarray(st,len>=0&&end===st+len?end:e2);re.lastIndex=end}
+    O[num]=ob}
+  const R=x=>x&&x.ref!=null?(O[x.ref]?O[x.ref].d:null):x;
+  const data=async ob=>{if(!ob||!ob.raw)return new Uint8Array();if(ob.dec)return ob.dec;let f=R(ob.d.Filter);f=Array.isArray(f)?f.map(x=>x.n):f?[f.n]:[];let d=ob.raw;
+    for(const x of f){if(x==='FlateDecode')d=await inflate(d);else if(x==='ASCIIHexDecode'){const h=L1.decode(d).replace(/[^0-9a-f]/gi,'');d=new Uint8Array(h.length>>1).map((_,k)=>parseInt(h.substr(2*k,2),16))}else return new Uint8Array()}ob.dec=d;return d};
+  /* objets compressés (ObjStm) */
+  for(const k of Object.keys(O)){const ob=O[k];if(ob.d&&ob.d.Type&&ob.d.Type.n==='ObjStm'){const t=L1.decode(await data(ob));const n=ob.d.N,first=ob.d.First;const hdr=t.slice(0,first).trim().split(/\s+/).map(Number);
+      for(let q=0;q<n;q++){const on=hdr[2*q],off=hdr[2*q+1];if(!O[on])O[on]={d:pdfVal(t,first+off).v}}}}
+  return {O,R,data}}
+function cmapParse(t){const M={};let bytes=1;const cs=/begincodespacerange([\s\S]*?)endcodespacerange/.exec(t);if(cs){const h=/<([0-9a-f]+)>/i.exec(cs[1]);if(h)bytes=h[1].length/2}
+  const u=h=>{let o='';for(let k=0;k+4<=h.length;k+=4)o+=String.fromCharCode(parseInt(h.substr(k,4),16));return o};
+  for(const b of t.match(/beginbfchar[\s\S]*?endbfchar/g)||[])for(const x of b.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]*)>/gi))M[parseInt(x[1],16)]=u(x[2]);
+  for(const b of t.match(/beginbfrange[\s\S]*?endbfrange/g)||[])for(const x of b.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>\s*(<([0-9a-f]+)>|\[([^\]]*)\])/gi)){const a=parseInt(x[1],16),z=parseInt(x[2],16);
+    if(x[4]!=null){const base=x[4];const pre=base.slice(0,-4),last=parseInt(base.slice(-4),16);for(let c=a;c<=z&&c-a<5000;c++)M[c]=u(pre+(last+c-a).toString(16).padStart(4,'0'))}
+    else{const arr=[...x[5].matchAll(/<([0-9a-f]+)>/gi)].map(y=>y[1]);for(let c=a;c<=z;c++)if(arr[c-a])M[c]=u(arr[c-a])}}
+  return {M,bytes}}
+const WIN={128:'€',130:'‚',131:'ƒ',132:'„',133:'…',134:'†',135:'‡',136:'ˆ',137:'‰',138:'Š',139:'‹',140:'Œ',142:'Ž',145:'‘',146:'’',147:'“',148:'”',149:'•',150:'–',151:'—',152:'˜',153:'™',154:'š',155:'›',156:'œ',158:'ž',159:'Ÿ'};
+async function pdfTokens(buf){const P=await pdfParse(buf);const {O,R,data}=P;const fonts=new Map();
+  const font=async fd=>{if(fonts.has(fd))return fonts.get(fd);let f={bytes:1,M:null,W:{},dw:500};if(fd){if(fd.Subtype&&fd.Subtype.n==='Type0')f.bytes=2;
+      if(f.bytes===2){const df=R((R(fd.DescendantFonts)||[])[0]);if(df){f.dw=typeof df.DW==='number'?df.DW:1000;const w=R(df.W)||[];for(let k=0;k<w.length;){const c=w[k];if(Array.isArray(R(w[k+1]))){R(w[k+1]).forEach((v,q)=>f.W[c+q]=+v);k+=2}else{const c2=w[k+1],v=+w[k+2];for(let q=c;q<=c2&&q-c<70000;q++)f.W[q]=v;k+=3}}}}
+      else{const fc=+fd.FirstChar||0,ws=R(fd.Widths)||[];ws.forEach((v,q)=>f.W[fc+q]=+R(v));const de=R(fd.FontDescriptor);if(de&&de.MissingWidth)f.dw=+de.MissingWidth}
+      if(fd.ToUnicode&&fd.ToUnicode.ref!=null){const c=cmapParse(L1.decode(await data(O[fd.ToUnicode.ref])));f.M=c.M;if(fd.Subtype&&fd.Subtype.n==='Type0')f.bytes=c.bytes||2}
+      const enc=R(fd.Encoding);if(enc&&enc.Differences){f.diff={};let c=0;for(const x of enc.Differences){if(typeof x==='number')c=x;else if(x&&x.n){f.diff[c]=x.n;c++}}}}
+    fonts.set(fd,f);return f};
+  const GL={space:' ',hyphen:'-',period:'.',comma:',',colon:':',semicolon:';',quoteright:'’',quotesingle:"'",parenleft:'(',parenright:')',slash:'/',percent:'%',eacute:'é',egrave:'è',ecircumflex:'ê',agrave:'à',acircumflex:'â',ccedilla:'ç',ocircumflex:'ô',ucircumflex:'û',icircumflex:'î',idieresis:'ï',ugrave:'ù',Eacute:'É',endash:'–',emdash:'—',degree:'°',numbersign:'#',zero:'0',one:'1',two:'2',three:'3',four:'4',five:'5',six:'6',seven:'7',eight:'8',nine:'9'};
+  const decode=(f,bytes)=>{let o='',w=0,sp=0;if(f.bytes===2){for(let k=0;k+1<bytes.length;k+=2){const c=(bytes.charCodeAt(k)<<8)|bytes.charCodeAt(k+1);const ch=f.M&&f.M[c]!=null?f.M[c]:'';o+=ch;w+=(f.W[c]!=null?f.W[c]:f.dw)}return {t:o,w,sp}}
+    for(let k=0;k<bytes.length;k++){const c=bytes.charCodeAt(k);let ch;if(f.M&&f.M[c]!=null)ch=f.M[c];else if(f.diff&&f.diff[c]){const g=f.diff[c];ch=GL[g]||(g.length===1?g:'')}else ch=WIN[c]||String.fromCharCode(c);o+=ch;w+=(f.W[c]!=null?f.W[c]:f.dw);if(c===32)sp++}return {t:o,w,sp}};
+  const mul=(a,b)=>[a[0]*b[0]+a[1]*b[2],a[0]*b[1]+a[1]*b[3],a[2]*b[0]+a[3]*b[2],a[2]*b[1]+a[3]*b[3],a[4]*b[0]+a[5]*b[2]+b[4],a[4]*b[1]+a[5]*b[3]+b[5]];
+  const pages=[];const walk=(node,inh)=>{if(!node)return;const res=node.Resources?R(node.Resources):inh;if(node.Kids)R(node.Kids).forEach(k=>walk(R(k),res));else if(node.Type&&node.Type.n==='Page'||node.Contents)pages.push({node,res})};
+  const cat=Object.values(O).find(o=>o.d&&o.d.Type&&o.d.Type.n==='Catalog');walk(cat?R(R(cat.d.Pages)):null,null);
+  if(!pages.length)Object.values(O).forEach(o=>{if(o.d&&o.d.Type&&o.d.Type.n==='Page')pages.push({node:o.d,res:R(o.d.Resources)})});
+  const out=[];
+  const run=async(bytes,res,ctm0,pg,depth)=>{const s=L1.decode(bytes);const fontsD=res&&R(res.Font)||{};const xo=res&&R(res.XObject)||{};
+    let i=0,st=[],ctm=ctm0.slice(),gs=[],tm=[1,0,0,1,0,0],tlm=tm,f=null,fs=10,tl=0,th=1,tc=0,tw=0;
+    const emit=str=>{if(!f)return;const d=decode(f,str);const n=f.bytes===2?str.length/2:str.length;const adv=((d.w/1000)*fs+tc*n+tw*d.sp)*th;
+      const M=mul(tm,ctm);if(d.t.trim()){const sz=Math.hypot(M[2],M[3])*fs||fs;const x1=adv*M[0]+M[4],y1=adv*M[1]+M[5];
+        out.push({p:pg,x0:M[4],y0:M[5],x1,y1,s:d.t,sz})}
+      tm=mul([1,0,0,1,adv,0],tm)};
+    while(i<s.length){i=pdfSkipWs(s,i);if(i>=s.length)break;const c=s[i];
+      if(c==='('||c==='<'||c==='['||c==='/'||/[0-9+\-.]/.test(c)){const v=pdfVal(s,i);i=v.i;st.push(v.v);continue}
+      let j=i;while(j<s.length&&!' \t\r\n\f/[]<>()%'.includes(s[j]))j++;const op=s.slice(i,j)||s[i];i=Math.max(j,i+1);const a=st;st=[];
+      switch(op){
+        case 'q':gs.push(ctm.slice());break;case 'Q':ctm=gs.pop()||ctm0.slice();break;
+        case 'cm':ctm=mul(a.slice(-6),ctm);break;
+        case 'BT':tm=[1,0,0,1,0,0];tlm=tm;break;
+        case 'Tf':{const fn=a[0]&&a[0].n;fs=+a[1]||fs;const fd=R(fontsD[fn]);f=await font(fd);break}
+        case 'Tz':th=(+a[0]||100)/100;break;case 'TL':tl=+a[0]||0;break;case 'Tc':tc=+a[0]||0;break;case 'Tw':tw=+a[0]||0;break;
+        case 'Tm':tm=a.slice(-6).map(Number);tlm=tm;break;
+        case 'Td':tlm=mul([1,0,0,1,+a[0],+a[1]],tlm);tm=tlm;break;
+        case 'TD':tl=-a[1];tlm=mul([1,0,0,1,+a[0],+a[1]],tlm);tm=tlm;break;
+        case 'T*':tlm=mul([1,0,0,1,0,-tl],tlm);tm=tlm;break;
+        case 'Tj':{const x=a[a.length-1];if(x)emit(x.str!=null?x.str:hexStr(x.hex));break}
+        case "'":tlm=mul([1,0,0,1,0,-tl],tlm);tm=tlm;{const x=a[a.length-1];if(x)emit(x.str!=null?x.str:hexStr(x.hex))}break;
+        case '"':tlm=mul([1,0,0,1,0,-tl],tlm);tm=tlm;{const x=a[a.length-1];if(x)emit(x.str!=null?x.str:hexStr(x.hex))}break;
+        case 'TJ':{const arr=a[a.length-1]||[];for(const x of arr){if(typeof x==='number')tm=mul([1,0,0,1,(-x/1000)*fs*th,0],tm);else emit(x.str!=null?x.str:hexStr(x.hex))}break}
+        case 'Do':{if(depth>3)break;const nm=a[0]&&a[0].n;const xr=xo[nm];const ob=xr&&xr.ref!=null?O[xr.ref]:null;if(ob&&ob.d.Subtype&&ob.d.Subtype.n==='Form'){const mtx=ob.d.Matrix||[1,0,0,1,0,0];await run(await data(ob),R(ob.d.Resources)||res,mul(mtx,ctm),pg,depth+1)}break}
+        case 'BI':{const e=s.indexOf('EI',i);i=e<0?s.length:e+2;break}
+      }}};
+  const hexStr=h=>{h=(h||'')+(h&&h.length%2?'0':'');let o='';for(let k=0;k<h.length;k+=2)o+=String.fromCharCode(parseInt(h.substr(k,2),16));return o};
+  for(let p=0;p<pages.length;p++){const {node,res}=pages[p];let cs=R(node.Contents);const list=Array.isArray(cs)?cs:[node.Contents];let all=[];
+    for(const c of list){const ob=c&&c.ref!=null?O[c.ref]:null;if(ob){const d=await data(ob);all.push(d,new Uint8Array([10]))}}
+    const bytes=new Uint8Array(all.reduce((a,b)=>a+b.length,0));let off=0;all.forEach(b=>{bytes.set(b,off);off+=b.length});
+    await run(bytes,R(res)||{},[1,0,0,1,0,0],p,0)}
+  return {tokens:out,pages:pages.length}}
+/* reconstitue une grille (lignes × colonnes) par page à partir des positions */
+async function readPdf(buf){const {tokens}=await pdfTokens(buf);const byP={0:[]};tokens.forEach(t=>{const o=t.p*3000;byP[0].push({...t,y0:t.y0-o,y1:t.y1-o})});const tables=[];let text='';
+  Object.keys(byP).forEach(p=>{
+    /* repère de chaque morceau : direction d’écriture, position le long de la ligne (u) et perpendiculaire (v) */
+    const T=byP[p].map(t=>{let dx=t.x1-t.x0,dy=t.y1-t.y0;const L=Math.hypot(dx,dy)||1;const hor=Math.abs(dx)>=Math.abs(dy);
+      const dir=hor?(dx>=0?[1,0]:[-1,0]):(dy>=0?[0,1]:[0,-1]);const u0=t.x0*dir[0]+t.y0*dir[1],u1=t.x1*dir[0]+t.y1*dir[1];const v=-t.x0*dir[1]+t.y0*dir[0];
+      return {...t,hor,dir:dir.join(),u0,u1,v}});
+    /* fusion des morceaux successifs d’une même ligne de texte */
+    T.sort((a,b)=>a.dir<b.dir?-1:a.dir>b.dir?1:Math.abs(a.v-b.v)>a.sz*0.3?b.v-a.v:a.u0-b.u0);
+    const M=[];T.forEach(t=>{const l=M[M.length-1];const gap=l?t.u0-l.u1:0;
+      if(l&&l.dir===t.dir&&Math.abs(l.v-t.v)<t.sz*0.3&&gap>-t.sz*0.3&&gap<t.sz*0.6){l.s+=(gap>t.sz*0.18&&!/\s$/.test(l.s)&&!/^\s/.test(t.s)?' ':'')+t.s;l.u1=Math.max(l.u1,t.u1);l.x1=t.x1;l.y1=t.y1}
+      else M.push({...t})});
+    M.forEach(t=>{t.s=t.s.replace(/\s+/g,' ').trim();t.cx=t.hor?(t.x0+t.x1)/2:t.x0;t.cy=t.hor?t.y0:(t.y0+t.y1)/2});
+    const Q=M.filter(t=>t.s);text+=Q.slice().sort((a,b)=>b.cy-a.cy||a.cx-b.cx).map(t=>t.s).join('\n')+'\n';
+    /* lignes (par la hauteur) */
+    const rows=[];Q.slice().sort((a,b)=>b.cy-a.cy).forEach(t=>{const r=rows.find(r=>Math.abs(r.y-t.cy)<Math.max(1.5,t.sz*0.4));if(r)r.t.push(t);else rows.push({y:t.cy,t:[t]})});rows.sort((a,b)=>b.y-a.y);
+    /* colonnes : centres des textes courts regroupés */
+    const cs=Q.filter(t=>t.s.length<=16).map(t=>t.cx).sort((a,b)=>a-b);const cols=[];
+    cs.forEach(x=>{const c=cols[cols.length-1];if(c&&x-c.max<4){c.max=x;c.sum+=x;c.n++}else cols.push({min:x,max:x,sum:x,n:1})});
+    const C=cols.map(c=>c.sum/c.n);const near=x=>{let bi=0,bd=1e9;C.forEach((c,k)=>{const d=Math.abs(c-x);if(d<bd){bd=d;bi=k}});return bi};
+    const grid=rows.map(r=>{const g=[];r.t.sort((a,b)=>a.cx-b.cx).forEach(t=>{const k=t.s.length>16&&t.hor?near(t.x0+3):near(t.cx);g[k]=(g[k]?g[k]+' ':'')+t.s});return Array.from(g,x=>x==null?'':x)});
+    tables.push({name:'Document PDF',rows:grid,pdf:true})});
+  tables.text=text;return tables}
+async function readAnyFile(file){const n=file.name.toLowerCase();
+  if(/\.xlsx$|\.xlsm$/.test(n))return readXlsx(await file.arrayBuffer());
+  if(/\.docx$/.test(n))return readDocx(await file.arrayBuffer());
+  if(/\.pdf$/.test(n))return readPdf(await file.arrayBuffer());
+  const t=await file.text();if(/<table/i.test(t))return readHtml(t);if(/\.(xls|doc)$/.test(n))throw new Error('ancien');return readCsv(t)}
+const allText=T=>(T.text||'')+'\n'+T.map(t=>t.rows.map(r=>r.join(' | ')).join('\n')).join('\n');
+const findAfter=(txt,re)=>{const m=re.exec(txt);return m?m[1].replace(/\s*\|.*$/,'').replace(/\s+/g,' ').trim():''};
+const num=v=>{const m=/-?\d+([.,]\d+)?/.exec(String(v||''));return m?Math.round(parseFloat(m[0].replace(',','.'))):0};
+const LVN={l:LVL_L.map(x=>[x[0],nrm(x[1])]),m:LVL_M.map(x=>[x[0],nrm(x[1])])};
+const mk=v=>{v=nrm(v);return !!v&&!/^(0|non|n|-|—|\.)$/.test(v)};
+/* en-têtes par colonne (texte des lignes d’en-tête empilées) */
+function colHeads(R,from,to,sp){const W=Math.max(0,...R.slice(from,to+1).map(r=>r.length));const H=[];for(let c=0;c<W;c++){const p=[];for(let r=from;r<=to;r++){const v=(R[r]||[])[c];if(v&&p[p.length-1]!==v)p.push(v)}H.push(nrm(p.join(sp||' › ')))}return H}
+const testIn=h=>/mi[- ]?(parcours|projet|annee)/.test(h)?'mi':/\bfin\b/.test(h)?'fin':/\bdebut\b/.test(h)?'debut':'';
+function levelOf(h,d){const L=d==='m'?LVN.m:LVN.l;for(const [k,w] of L){if(new RegExp('(^|[ ›])'+w.replace(/ /g,'\\s*')+'s?$').test(h))return k}
+  const P=h.split(' › ');for(let n=1;n<=3&&n<=P.length;n++){const z=P.slice(-n).join('').replace(/\s/g,'');for(const [k,w] of L){const wz=w.replace(/\s/g,'');if(z===wz||z===wz+'s')return k}}return ''}
+/* rôles des colonnes de niveaux : débutant ambigu → selon le voisinage ; tests selon l’en-tête ou l’ordre des blocs */
+function levelCols(H){const out=[];let blk=-1,seenM=false,lastD='';
+  H.forEach((h,c)=>{if(!h)return;let d=/math/.test(h)?'m':/francais|lecture/.test(h)?'l':'';let k='';
+    if(!d){const kl=levelOf(h,'l'),km=levelOf(h,'m');if(kl&&kl!=='DEB')d='l';else if(km&&km!=='DEB')d='m';else if(kl==='DEB'){const nx=H.slice(c+1,c+3).join(' ');d=/lettre/.test(nx)?'l':/chiffre/.test(nx)?'m':(lastD==='l'?'m':'l')}}
+    if(d)k=levelOf(h,d);if(!k)return;
+    if(d==='l'&&k==='DEB'){blk++;seenM=false}if(d==='m'&&k==='DEB')seenM=true;lastD=d;
+    out.push({c,d,k,t:testIn(h),b:Math.max(0,blk)})});
+  const tk=['debut','mi','fin'];out.forEach(o=>{if(!o.t)o.t=tk[Math.min(o.b,2)]});return out}
+
+/* ===== Fiche de résultats ASER d’une classe (liste des élèves) → fiche de classe pour le directeur ===== */
+function parseClassFiche(T){const txt=allText(T);let best=null;
+  const NOMRE=/nom et pr|prenom|^nom( de l'?eleve)?$|^noms?$/;
+  T.forEach(tb=>{const R=tb.rows;const nr=R.findIndex(r=>r.some(c=>NOMRE.test(nrm(c))));if(nr<0)return;const nc=R[nr].findIndex(c=>NOMRE.test(nrm(c)));
+    let top=tb.pdf?0:Math.max(0,nr-3);const sp=tb.pdf?' ':'';let ds=nr+1;
+    if(tb.pdf){let hr=-1;for(let r=nr;r<Math.min(R.length,nr+12);r++){if((R[r]||[]).some(c=>/^(lettre|1 chiffre|mot|paragraphe)$/.test(nrm(c))))hr=r}ds=(hr>=0?hr:nr)+1}
+    else while(ds<R.length&&ds<nr+5&&!((R[ds]||[])[nc]&&!/^(nom|n°|sexe|g|f|francais|lecture|math|marquez|inscrivez)/.test(nrm(R[ds][nc]))&&nrm(R[ds][nc])!==nrm(R[nr][nc])))ds++;
+    const H=colHeads(R,top,ds-1);const LC=levelCols(H);
+    let cG=H.findIndex((h,c)=>c>nc&&/(^|[ ›])g$|garcon/.test(h)),cF=H.findIndex((h,c)=>c>nc&&/(^|[ ›])f$|fille/.test(h)),cS=H.findIndex((h,c)=>c>nc&&/sexe$/.test(h));
+    const txtL=H.map((h,c)=>({c,h})).filter(x=>!LC.some(o=>o.c===x.c)&&/(niveau|lecture|francais|math)/.test(x.h)&&!/outil|verifi/.test(x.h));
+    const nameCol=row=>{if(!tb.pdf)return nc;for(let c=0;c<Math.min(row.length,nc+6);c++)if(/[a-zà-ÿ]{2,}/i.test(row[c]||'')&&!/^(total|nombre|dans la|cet enfant|le r)/i.test(nrm(row[c])))return c;return -1};
+    const el=[];for(let r=ds;r<R.length;r++){const row=R[r]||[];const ncr=nameCol(row);if(ncr<0)continue;const nom=String(row[ncr]||'').replace(/^\d+[\s.)-]+/,'').trim();if(/^(total|dans la ligne|document edite)/.test(nrm(nom))||/ – .* – /.test(nom))continue;if(!nom||/^total|^effectif|^nombre|^\d+$/.test(nrm(nom)))continue;
+      const e={nom,s:'',t:{debut:{},mi:{},fin:{}}};
+      if(cG>=0&&mk(row[cG]))e.s='G';if(cF>=0&&mk(row[cF]))e.s='F';if(cS>=0){const v=nrm(row[cS]);e.s=/^(f|fille|feminin)/.test(v)?'F':/^(g|m|garcon|masculin)/.test(v)?'G':e.s}
+      LC.forEach(o=>{if(mk(row[o.c])&&!/^\d{2,}$/.test(String(row[o.c]).trim()))e.t[o.t][o.d]=o.k});
+      txtL.forEach(x=>{const d=/math/.test(x.h)?'m':'l';const t=testIn(x.h)||'debut';const v=nrm(row[x.c]);if(!v)return;const k=(d==='m'?LVN.m:LVN.l).find(([k,w])=>v===w||v.startsWith(w))?.[0];if(k)e.t[t][d]=k});
+      el.push(e)}
+    const sc=el.filter(e=>Object.values(e.t).some(t=>t.l||t.m)).length;if(!best||sc>best.sc)best={sc,el,name:tb.name}});
+  if(!best||!best.el.length||!best.sc)return null;
+  const cl=(/classe\s*:?\s*\|?\s*(CE1|CE2|CM1|CM2)\b/i.exec(txt)||/\b(CE1|CE2|CM1|CM2)\b/.exec(txt)||[])[1]||'';
+  const ens=findAfter(txt,/nom de l'?’?enseignant\s*:?\s*\|?\s*([^\n|]+)/i);const eff=num(findAfter(txt,/nombre total d.?[ée]l[èe]ves dans la classe\s*:?\s*\|?\s*([^\n|]*)/i));
+  const taux=findAfter(txt,/taux de passage[^:]*:\s*\|?\s*(\d+)/i);
+  return {eleves:best.el.filter(e=>e.nom),classe:cl.toUpperCase(),enseignant:ens.replace(/^[:\s]+/,''),eff,taux:taux===''?null:+taux}}
+
+/* ===== Fiche de suivi de l’école (tableau officiel) → fiche d’école pour le CPPP ===== */
+function parseSchoolFiche(T){const txt=allText(T);const fiche={debut:{},mi:{},fin:{}};let found=0;
+  T.forEach(tb=>{const R=tb.rows;const ri=R.findIndex(r=>r.some(c=>/^(ce1|ce2|cm1|cm2)$/.test(nrm(c))));if(ri<0)return;
+    const H=colHeads(R,tb.pdf?0:Math.max(0,ri-4),ri-1);const Hs=tb.pdf?colHeads(R,0,ri-1,' '):H;const LC=levelCols(H);const idx=re=>Hs.findIndex(h=>re.test(h));
+    const cc=R[ri].findIndex(c=>/^(ce1|ce2|cm1|cm2)$/.test(nrm(c)));
+    const col={nb:idx(/total d.?eleves|eleves dans la classe|nombre d.?eleves dans/),G:idx(/(^|[ ›])g$/),F:idx(/(^|[ ›])f$/),T:Hs.findIndex((h,c)=>/total$/.test(h)&&/teste|eleves/.test(h)&&!/dans la classe/.test(h)),re:idx(/re-? ?teste/),sess:idx(/session/),taux:idx(/taux/),cppp:idx(/cppp$/),autre:idx(/autre/)};
+    if(col.T<0){const gF=col.F;if(gF>=0){for(let q=gF+1;q<gF+4;q++)if(/total/.test(Hs[q]||'')){col.T=q;break}}}
+    const fr=LVL_L.map(x=>{const o=LC.find(o=>o.d==='l'&&o.k===x[0]);return o?o.c:-1}),ma=LVL_M.map(x=>{const o=LC.find(o=>o.d==='m'&&o.k===x[0]);return o?o.c:-1});
+    /* blocs : une suite de lignes de classes terminée par TOTAL ; le cycle est lu dans le bloc (ou déduit de l’ordre) */
+    const cycOf=v=>{v=nrm(v);return /^mi\b|^mi-|mi-?(projet|parcours)/.test(v)?'mi':/^fin\b/.test(v)?'fin':/^debut\b/.test(v)?'debut':''};
+    const blocks=[];let cur=null;
+    for(let r=ri;r<R.length;r++){const row=R[r]||[];const lab=nrm(row[cc]||'');
+      if(/^(ce1|ce2|cm1|cm2)$/.test(lab)){if(!cur){cur={from:r,rows:[],cyc:''};blocks.push(cur)}cur.rows.push(r)}
+      if(cur){const c=row.slice(0,cc+1).map(cycOf).find(Boolean);if(c&&!cur.cyc)cur.cyc=c}
+      if(/^total$/.test(lab)&&cur){cur.to=r;cur=null}}
+    blocks.forEach((b,i)=>{if(!b.cyc)b.cyc=['debut','mi','fin'][Math.min(i,2)]});
+    for(const b of blocks)for(const r of b.rows){const row=R[r]||[];const cyc=b.cyc;
+      const lab=(row[cc]||'').toUpperCase().trim();
+      const g=c=>c>=0?num(row[c]):0;const o={nb:g(col.nb),G:g(col.G),F:g(col.F),T:g(col.T),fr:fr.map(g),ma:ma.map(g),re:g(col.re),sess:g(col.sess),taux:col.taux>=0&&String(row[col.taux]||'').trim()?num(row[col.taux]):null,cppp:g(col.cppp),autre:g(col.autre)};
+      if(!o.T)o.T=o.G+o.F||o.fr.reduce((a,b)=>a+b,0);o.tw=o.taux!=null?(o.nb||o.T||1):0;
+      if(o.T||o.nb||o.fr.some(Boolean)||o.ma.some(Boolean)){fiche[cyc][lab]=o;found++}}});
+  if(!found)return null;
+  const g=re=>findAfter(txt,re);
+  const ecole={ecole:g(/nom de l.?[ée]cole\s*:?\s*\|?\s*([^\n|]+)/i),code:g(/code de l.?[ée]cole\s*:?\s*\|?\s*([^\n|]+)/i),directeur:g(/nom du directeur(?: d.?[ée]cole)?\s*:?\s*\|?\s*([^\n|]+)/i),
+    iepp:g(/\bIEPP\s*:?\s*\|?\s*([^\n|]+)/i),secteur:g(/nom du secteur p[ée]dagogique\s*:?\s*\|?\s*([^\n|]+)/i),totalEns:num(g(/total enseignants\s*:?\s*\|?\s*([^\n|]+)/i))||''};
+  Object.keys(ecole).forEach(k=>{if(typeof ecole[k]==='string'&&/^(code de|nom du|total|nombre)/i.test(ecole[k]))ecole[k]=''});
+  return {fiche,ecole,found}}
+
+/* ===== Fenêtre d’aperçu commune ===== */
+let IMPQ=[];
+function impModal(html,onOk){let m=document.getElementById('impModal');if(!m){m=document.createElement('div');m.id='impModal';m.className='modal';document.body.appendChild(m)}
+  m.innerHTML=`<div class="box" role="dialog" aria-modal="true" style="max-width:820px">${html}<div class="toolbar" style="margin-top:12px"><button class="primary" id="impOk">Importer</button><button id="impNo">Annuler</button></div></div>`;m.classList.add('on');
+  m.querySelector('#impNo').onclick=()=>m.classList.remove('on');m.querySelector('#impOk').onclick=()=>{if(onOk(m)!==false)m.classList.remove('on')}}
+
+(function(){const st=document.createElement('style');st.textContent=`#impModal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:9000;padding:10px}#impModal.on{display:flex}
+#impModal .box{background:#fff;border-radius:12px;padding:16px 18px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}#impModal h3{margin:0 0 8px}
+#impModal table{border-collapse:collapse;width:100%;font-size:13px}#impModal td,#impModal th{border:1px solid #ccc;padding:4px 6px;text-align:left}#impModal th{background:#f2f2f2}#impModal input,#impModal select{width:100%}`;document.head.appendChild(st)})();
+async function readImportFiles(files,parse){const ok=[],bad=[];
+  for(const f of files){try{const T=await readAnyFile(f);const r=parse(T);if(r)ok.push({file:f.name,r});else bad.push(f.name)}catch(e){bad.push(f.name+(e&&e.message==='ancien'?' (ancien format .doc/.xls : enregistrez-le en .docx/.xlsx ou en PDF)':''))}}
+  return {ok,bad}}
+const isShareFile=f=>/\.(json|txt)$/i.test(f.name)||/json|text\/plain/.test(f.type);
+
 const LICKEY='pnapas-cppp-licence-v1';
 function AUTHOR(){return {role:'Le Conseiller Pédagogique',name:P.conseiller,sig:P.sigles,lieu:(P.secteur||P.iepp)}}
 function FOOTTXT(){return [P.conseiller,P.secteur?'Secteur '+P.secteur:'',P.iepp?'IEPP '+P.iepp:'','CPPP']}
@@ -557,6 +809,25 @@ function addSchool(p){
 async function importTexts(list){let n=0,u=0,bad=0;
   for(const t of list){try{const r=addSchool(await decodeShare(t));if(r==='new')n++;else if(r==='maj')u++}catch(e){bad++}}
   persist();render();if(FILLED)renderDoc();toast(`${n} école(s) ajoutée(s), ${u} mise(s) à jour${bad?`, ${bad} non reconnue(s)`:''}`)}
+
+
+/* ===================== IMPORT D’UNE FICHE D’ÉCOLE WORD / EXCEL / PDF ===================== */
+async function importOutside(files){toast('Lecture des fichiers…');const {ok,bad}=await readImportFiles(files,parseSchoolFiche);
+  if(!ok.length){toast('Aucune fiche de suivi d’école reconnue'+(bad.length?' : '+bad.join(', '):''));return}
+  const tot=(f,k)=>Object.values(f[k]||{}).reduce((a,o)=>a+(+o.T||0),0);
+  impModal(`<h3>📄 Fiches d’école à importer</h3><p class="hint" style="margin:0 0 8px">Vérifiez le nom et le code de chaque école (le code sert à reconnaître l’école : une nouvelle fiche de la même école remplace l’ancienne).</p>
+   <table><tr><th>Fichier</th><th>École</th><th style="width:110px">Code</th><th>Directeur</th><th>Élèves testés</th></tr>
+   ${ok.map((o,i)=>`<tr><td>${esc(o.file)}</td><td><input data-in="${i}" value="${esc(o.r.ecole.ecole)}"></td><td><input data-ico="${i}" value="${esc(o.r.ecole.code)}"></td><td><input data-id="${i}" value="${esc(o.r.ecole.directeur)}"></td>
+     <td>${TKEYS.filter(k=>tot(o.r.fiche,k)).map(k=>({debut:'Début',mi:'Mi-parcours',fin:'Fin'}[k])+' : '+tot(o.r.fiche,k)+' ('+Object.keys(o.r.fiche[k]).join(', ')+')').join('<br>')||'—'}</td></tr>`).join('')}</table>
+   ${bad.length?`<p class="hint" style="color:#b3261e">Non reconnu(s) : ${bad.map(esc).join(', ')}</p>`:''}`,m=>{
+    let n=0,u=0;for(let i=0;i<ok.length;i++){const r=ok[i].r;const ec=UP(m.querySelector(`[data-in="${i}"]`).value.trim()),co=m.querySelector(`[data-ico="${i}"]`).value.trim();
+      if(!ec&&!co){toast('Indiquez le nom de l’école de « '+ok[i].file+' »');return false}
+      const fiche={};TKEYS.forEach(k=>{fiche[k]={};NIV.forEach(nv=>{if(r.fiche[k]&&r.fiche[k][nv])fiche[k][nv]=r.fiche[k][nv]})});
+      const p={app:'PNAPAS',type:'ecole',v:1,source:'fichier',exportedAt:new Date().toISOString(),
+        ecole:{drena:P.drena,iepp:r.ecole.iepp||P.iepp,secteur:P.secteur||r.ecole.secteur,ecole:ec,code:co,directeur:UP(m.querySelector(`[data-id="${i}"]`).value.trim()),annee:P.annee,totalEns:r.ecole.totalEns,ensH:'',ensF:'',formesM:'',formesF:''},fiche,classes:[]};
+      const res=addSchool(p);if(res==='new')n++;else u++}
+    persist();render();if(FILLED)renderDoc();toast(`${n} école(s) ajoutée(s)${u?`, ${u} mise(s) à jour`:''} depuis les fichiers`)})}
+
 const EC=()=>Object.values(P.ecoles).sort((a,b)=>(a.ecole.ecole||'').localeCompare(b.ecole.ecole||''));
 const zero=()=>({nb:0,G:0,F:0,T:0,fr:LVL_L.map(()=>0),ma:LVL_M.map(()=>0),re:0,taux:null,tw:0,tauxW:0,cppp:0,autre:0});
 function add(t,r){if(!r)return t;['nb','G','F','T','re','cppp','autre'].forEach(k=>t[k]+=+r[k]||0);(r.fr||[]).forEach((v,i)=>t.fr[i]+=+v||0);(r.ma||[]).forEach((v,i)=>t.ma[i]+=+v||0);
@@ -649,7 +920,7 @@ document.addEventListener('input',e=>{const el=e.target;if(el.dataset.k&&(el.tag
 document.addEventListener('change',e=>{const el=e.target;
   if(el.id==='drenaSel'){if(el.value==='*'){P.drenaFree=true;P.drena=''}else{P.drenaFree=false;P.drena=el.value}P.iepp='';P.ieppFree=false;render();return}
   if(el.id==='ieppSel'){if(el.value==='*'){P.ieppFree=true;P.iepp=''}else{P.ieppFree=false;P.iepp=el.value}render();return}
-  if(el.id==='files'){Promise.all([...el.files].map(readFileText)).then(importTexts);el.value='';return}
+  if(el.id==='files'){const fs=[...el.files];el.value='';const sh=fs.filter(isShareFile),ot=fs.filter(f=>!isShareFile(f));if(sh.length)Promise.all(sh.map(readFileText)).then(importTexts);if(ot.length)importOutside(ot);return}
   if(el.id==='restore'){const f=el.files[0];if(f)readFileText(f).then(t=>{try{const o=JSON.parse(t);if(!o||typeof o.ecoles!=='object')throw 0;P=Object.assign(blank(),o);render();renderDoc();toast('Données restaurées')}catch(x){toast('Fichier non reconnu')}});el.value='';return}
   if(el.dataset.k)render();});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='licInput')document.getElementById('btnActivate').click()});
